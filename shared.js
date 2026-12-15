@@ -71,14 +71,16 @@
         });
       });
     },
-    setFinished: function (name, done, by) {
+    setFinished: function (name, done, by, extra) {
       return init().then(function () {
-        return db.collection(COL).doc(key(name)).update({
+        var u = {
           "job.finished": !!done,
           "job.finishedBy": done ? (by || "") : "",
           "job.finishedAt": done ? new Date().toISOString() : "",
           updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
+        };
+        Object.keys(extra || {}).forEach(function (k) { u["job." + k] = extra[k]; });
+        return db.collection(COL).doc(key(name)).update(u);
       });
     }
   };

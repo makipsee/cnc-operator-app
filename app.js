@@ -64,6 +64,7 @@
         t.appendChild(el("span", "wo", "W/O " + m.job.wo));
         t.appendChild(el("span", "q", "Order " + m.job.orderQty + " · Mfg " + m.job.manfQty));
         if (m.job.loc) t.appendChild(el("span", "q", "Mat: " + m.job.loc));
+        if (fin && m.job.finalCount) t.appendChild(el("span", "q", "Count " + m.job.finalCount));
         if (fin && m.job.finishedBy) t.appendChild(el("span", "q", "By " + m.job.finishedBy));
       } else {
         t.appendChild(el("span", "st", "Idle"));
@@ -94,12 +95,42 @@
     }
     lab.appendChild(el("span", null, txt));
     box.onchange = function () {
-      var on = box.checked;
-      m.job.finished = on; m.job.finishedBy = on ? whoAmI() : ""; m.job.finishedAt = on ? new Date().toISOString() : "";
-      save(); renderAll();
-      if (SB) SB.setFinished(m.name, on, m.job.finishedBy).catch(function () { pushJob(m); });
+      if (!box.checked) { setFinished(m, false, ""); return; }
+      box.checked = false; // stays unticked until a final count is saved
+      askCount(m, function (count) { setFinished(m, true, count); });
     };
     return lab;
+  }
+  function setFinished(m, on, count) {
+    if (!m.job) return;
+    m.job.finished = on; m.job.finishedBy = on ? whoAmI() : ""; m.job.finishedAt = on ? new Date().toISOString() : "";
+    m.job.finalCount = on ? count : "";
+    save(); renderAll(); refreshOpenSheet();
+    if (SB) SB.setFinished(m.name, on, m.job.finishedBy, { finalCount: m.job.finalCount }).catch(function () { pushJob(m); });
+  }
+  // Pop-up that asks for the final count before a job is marked finished.
+  function askCount(m, done) {
+    var box = el("div", "scrim prompt"), card = el("div", "sheet");
+    card.appendChild(el("h2", null, "Final count"));
+    card.appendChild(el("p", "note", m.name + (m.job && m.job.wo ? " · W/O " + m.job.wo : "") + ". It is added to the Scan out barcode after the machine number."));
+    var f = field("Final count", "fCount", m.job && m.job.finalCount ? m.job.finalCount : "", "numeric");
+    var msg = el("p", "note err");
+    var row = el("div", "row");
+    var ok = el("button", "btn primary", "Save and finish"); ok.type = "button";
+    var no = el("button", "btn", "Cancel"); no.type = "button";
+    function close() { box.remove(); }
+    ok.onclick = function () {
+      var v = $("fCount").value.trim();
+      if (!/^\d+$/.test(v)) { msg.textContent = "Type the final count as a number."; $("fCount").focus(); return; }
+      close(); done(v);
+    };
+    no.onclick = close;
+    box.addEventListener("click", function (e) { if (e.target === box) close(); });
+    row.appendChild(ok); row.appendChild(no);
+    [f, msg, row].forEach(function (n) { card.appendChild(n); });
+    box.appendChild(card); document.body.appendChild(box);
+    var inp = $("fCount"); inp.addEventListener("keydown", function (e) { if (e.key === "Enter") ok.onclick(); });
+    setTimeout(function () { inp.focus(); }, 50);
   }
   function onRemote(map, fromCache) {
     if (firstLive && !fromCache) {
@@ -129,10 +160,12 @@
     var lab = cur.parentNode;
     if (m.job) lab.parentNode.replaceChild(finishBox(m, "finSheet", "chk finbig"), lab);
     else lab.parentNode.removeChild(lab);
+    if (rebuildBarcodes) rebuildBarcodes();
   }
+  var rebuildBarcodes = null;
 
   /* ---------- sheets ---------- */
-  function closeLayer() { $("layer").textContent = ""; openId = null; }
+  function closeLayer() { $("layer").textContent = ""; openId = null; rebuildBarcodes = null; }
   function openSheet(lock) {
     closeLayer();
     var scrim = el("div", "scrim"), sheet = el("div", "sheet");
@@ -314,6 +347,7 @@
       state.settings.combo.c = cBox.checked; save();
       if (mode) buildBarcodes();
     };
+    rebuildBarcodes = function () { if (mode) buildBarcodes(); };
     Object.keys(modes).forEach(function (k) {
       var b = el("button", "btn", modes[k]); b.type = "button"; b.setAttribute("aria-pressed", "false");
       b.onclick = function () { mode = mode === k ? null : k; buildBarcodes(); };
@@ -454,7 +488,10 @@
     return frag;
   }
   function makeOut(m, woRaw) {
-    var j = jobParts(m, woRaw), det = j.parts.join(ENT);
+    var j = jobParts(m, woRaw);
+    // Final count (asked for when the job is ticked Finished) goes right after the machine number.
+    if (m.job && m.job.finished && m.job.finalCount) j.parts.push(String(m.job.finalCount));
+    var det = j.parts.join(ENT);
     var frag = document.createDocumentFragment();
     frag.appendChild(seqCard("Scan OUT: 1 of 3, job details", j.parts.concat(["", ""]), j.missing, true, det + ENT + "(Enter)" + ENT));
     frag.appendChild(seqCard("Scan OUT: 2 of 3, Y (after the prompt appears)", ["Y", ""], [], true, "Y" + ENT));

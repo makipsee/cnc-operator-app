@@ -32,11 +32,13 @@ SHARED BOARD (new)
   Jobs are shared through the free Firebase project "cnc-board". A job saved on any phone, in
   either app, shows on every phone within a second or two. Each job has a Finished tick, on the
   tile and at the top of the machine screen. Anyone can tick or untick it; it shows who and when.
-  Saving a new work order on that machine starts it fresh (not finished). Clear job removes it
+  Saving a new work order on that machine starts it fresh (not finished).
+  In this app, ticking Finished asks for the final count. The count is added to Scan out
+  (barcode 1 of 3) right after the machine number. Clear job removes it
   for everyone.
   The badge at the top says SHARED · LIVE when connected, OFFLINE · WILL SYNC without signal.
   Settings (employee number, operation code, tool crib, which machines you see) stay per phone.
   Jobs are matched by machine name, so keep the names the same in both apps.
 
 UPDATING LATER
-  Replace the changed files, then raise VERSION at the top of sw.js (v7 to v8).
+  Replace the changed files, then raise VERSION at the top of sw.js (v8 to v9).
