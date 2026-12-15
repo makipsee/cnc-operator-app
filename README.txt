@@ -17,7 +17,7 @@ INSTALL ON EACH PHONE
 GOOD TO KNOW
   - First open asks which machines you run. Change it later with the My machines button.
     Hiding a machine only affects that phone.
-  - Each machine shows Scan IN (2 barcodes) and Scan OUT (3 barcodes). Scan them one at a time,
+  - Each machine has Scan in (2 barcodes), Scan out (3 barcodes) and All barcodes buttons. Scan one at a time,
     waiting for each prompt, because the system needs a moment between prompts:
       Scan IN:  (1) work order, operation code, employee, machine, Enter, Y   (2) E
       Scan OUT: (1) work order, operation code, employee, machine, Enter      (2) Y   (3) E
@@ -39,4 +39,4 @@ SHARED BOARD (new)
   Jobs are matched by machine name, so keep the names the same in both apps.
 
 UPDATING LATER
-  Replace the changed files, then raise VERSION at the top of sw.js (v6 to v7).
+  Replace the changed files, then raise VERSION at the top of sw.js (v7 to v8).

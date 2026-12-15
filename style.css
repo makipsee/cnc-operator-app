@@ -99,3 +99,4 @@ button:disabled{opacity:.45;cursor:default}
 .tile.done .st{color:var(--done)}
 .card.done .fin{border-color:var(--done);color:var(--done)}
 .finbig{flex:none;border-color:var(--done)}
+.bcbtns .btn{flex:1 1 0;padding:0 10px}

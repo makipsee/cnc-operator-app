@@ -282,16 +282,28 @@
     };
     act.appendChild(sv);
     var bcHost = el("div"); bcHost.style.display = "grid"; bcHost.style.gap = "12px";
-    var bb = el("button", "btn", "Show barcodes"); bb.type = "button";
     var cLab = el("label", "chk"), cBox = document.createElement("input");
     cBox.type = "checkbox"; cBox.id = "cCheck"; cBox.checked = !!state.settings.combo.c;
     cLab.appendChild(cBox); cLab.appendChild(document.createTextNode(" Add C after operation code"));
+    cLab.style.display = "none";
+    var mode = null;
+    var modes = { "in": "Scan in", out: "Scan out", all: "All barcodes" };
+    var bcRow = el("div", "row bcbtns"), bcBtns = {};
     function buildBarcodes() {
-      var s = state.settings, useC = cBox.checked;
-      var woNum = $("fWo").value.trim().replace(/^w/i, "");
+      var s = state.settings, useC = cBox.checked, wo = $("fWo").value;
+      var woNum = wo.trim().replace(/^w/i, "");
       bcHost.textContent = "";
-      bcHost.appendChild(makeInOut(m, $("fWo").value));
-      bcHost.appendChild(makeCombo(m, $("fWo").value, useC));
+      cLab.style.display = mode === "all" ? "" : "none";
+      Object.keys(bcBtns).forEach(function (k) {
+        bcBtns[k].className = "btn" + (k === mode ? " primary" : "");
+        bcBtns[k].setAttribute("aria-pressed", k === mode);
+      });
+      if (!mode) return;
+      if (mode === "in") { bcHost.appendChild(makeIn(m, wo)); return; }
+      if (mode === "out") { bcHost.appendChild(makeOut(m, wo)); return; }
+      bcHost.appendChild(makeIn(m, wo));
+      bcHost.appendChild(makeOut(m, wo));
+      bcHost.appendChild(makeCombo(m, wo, useC));
       bcHost.appendChild(makeBc("Work order", woNum ? "W" + woNum : ""));
       bcHost.appendChild(makeBc("Operation code", s.step));
       if (useC) bcHost.appendChild(makeBc("C", "C"));
@@ -300,19 +312,19 @@
     }
     cBox.onchange = function () {
       state.settings.combo.c = cBox.checked; save();
-      if (bcHost.firstChild) buildBarcodes();
+      if (mode) buildBarcodes();
     };
-    bb.onclick = function () {
-      if (bcHost.firstChild) { bcHost.textContent = ""; bb.textContent = "Show barcodes"; return; }
-      buildBarcodes(); bb.textContent = "Hide barcodes";
-    };
-    act.appendChild(bb);
+    Object.keys(modes).forEach(function (k) {
+      var b = el("button", "btn", modes[k]); b.type = "button"; b.setAttribute("aria-pressed", "false");
+      b.onclick = function () { mode = mode === k ? null : k; buildBarcodes(); };
+      bcBtns[k] = b; bcRow.appendChild(b);
+    });
     if (m.job) {
       var clr = el("button", "btn danger", "Clear job"); clr.type = "button";
       clr.onclick = function () { m.job = null; save(); pushJob(m); renderAll(); closeLayer(); };
       act.appendChild(clr);
     }
-    [scanRow, thumbHost, bar, msg, fr, fLoc, act, cLab, bcHost, cam, gal].forEach(function (n) { sheet.appendChild(n); });
+    [scanRow, thumbHost, bar, msg, fr, fLoc, act, bcRow, cLab, bcHost, cam, gal].forEach(function (n) { sheet.appendChild(n); });
     if (m.job && m.job.at) {
       var d = new Date(m.job.at);
       sheet.appendChild(el("p", "note", "Started " + d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })));
@@ -424,20 +436,29 @@
   // and one barcode cannot hold a pause, so each pause starts a new scan.
   // Scan in:  1) details, Enter, Y, Enter   2) E, Enter
   // Scan out: 1) details, Enter             2) Y, Enter   3) E, Enter
-  function makeInOut(m, woRaw) {
+  function jobParts(m, woRaw) {
     var s = state.settings, parts = [], missing = [];
     var woNum = String(woRaw || "").trim().replace(/^w/i, "");
     if (woNum) parts.push("W" + woNum); else missing.push("work order");
     if (s.step) parts.push(s.step); else missing.push("operation code");
     if (s.employee) parts.push(s.employee); else missing.push("employee number");
     parts.push(m.name);
-    var ent = "  \u21B5  ", det = parts.join(ent);
+    return { parts: parts, missing: missing };
+  }
+  var ENT = "  \u21B5  ";
+  function makeIn(m, woRaw) {
+    var j = jobParts(m, woRaw), det = j.parts.join(ENT);
     var frag = document.createDocumentFragment();
-    frag.appendChild(seqCard("Scan IN: 1 of 2, job details then Y", parts.concat(["", "Y", ""]), missing, true, det + ent + "(Enter)" + ent + "Y" + ent));
-    frag.appendChild(seqCard("Scan IN: 2 of 2, E (after it accepts the Y)", ["E", ""], [], true, "E" + ent));
-    frag.appendChild(seqCard("Scan OUT: 1 of 3, job details", parts.concat(["", ""]), missing, true, det + ent + "(Enter)" + ent));
-    frag.appendChild(seqCard("Scan OUT: 2 of 3, Y (after the prompt appears)", ["Y", ""], [], true, "Y" + ent));
-    frag.appendChild(seqCard("Scan OUT: 3 of 3, E (after it accepts the Y)", ["E", ""], [], true, "E" + ent));
+    frag.appendChild(seqCard("Scan IN: 1 of 2, job details then Y", j.parts.concat(["", "Y", ""]), j.missing, true, det + ENT + "(Enter)" + ENT + "Y" + ENT));
+    frag.appendChild(seqCard("Scan IN: 2 of 2, E (after it accepts the Y)", ["E", ""], [], true, "E" + ENT));
+    return frag;
+  }
+  function makeOut(m, woRaw) {
+    var j = jobParts(m, woRaw), det = j.parts.join(ENT);
+    var frag = document.createDocumentFragment();
+    frag.appendChild(seqCard("Scan OUT: 1 of 3, job details", j.parts.concat(["", ""]), j.missing, true, det + ENT + "(Enter)" + ENT));
+    frag.appendChild(seqCard("Scan OUT: 2 of 3, Y (after the prompt appears)", ["Y", ""], [], true, "Y" + ENT));
+    frag.appendChild(seqCard("Scan OUT: 3 of 3, E (after it accepts the Y)", ["E", ""], [], true, "E" + ENT));
     return frag;
   }
   function enlarge(value) {
