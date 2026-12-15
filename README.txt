@@ -23,10 +23,20 @@ GOOD TO KNOW
       Scan OUT: (1) work order, operation code, employee, machine, Enter      (2) Y   (3) E
     Every Enter is sent as CR+LF. Set the scanner's transmission speed to Low or Very Low.
     The job must be saved on the machine first so it has a work order.
-  - Machines, jobs and barcode values are saved on that phone only.
+  - Jobs are shared (see SHARED BOARD). Settings and barcode values stay on that phone.
   - Reading is most accurate with the sheet flat, well lit and the header filling the photo.
     Boxes marked CHECK or NOT FOUND need a look before you save.
   - The machine list is written into the app. To add or rename a machine, get a new version.
 
+SHARED BOARD (new)
+  Jobs are shared through the free Firebase project "cnc-board". A job saved on any phone, in
+  either app, shows on every phone within a second or two. Each job has a Finished tick, on the
+  tile and at the top of the machine screen. Anyone can tick or untick it; it shows who and when.
+  Saving a new work order on that machine starts it fresh (not finished). Clear job removes it
+  for everyone.
+  The badge at the top says SHARED · LIVE when connected, OFFLINE · WILL SYNC without signal.
+  Settings (employee number, operation code, tool crib, which machines you see) stay per phone.
+  Jobs are matched by machine name, so keep the names the same in both apps.
+
 UPDATING LATER
-  Replace the changed files, then raise VERSION at the top of sw.js (v5 to v6).
+  Replace the changed files, then raise VERSION at the top of sw.js (v6 to v7).
