@@ -1,0 +1,458 @@
+(function () {
+  "use strict";
+  var LS = "cnc-operator-board-v1";
+  var state = { machines: [], mine: null, showAll: false, settings: { employee: "", step: "005", combo: { sep: "enter", wo: true, step: true, emp: true, mach: true } } };
+  var P = window.TravelerParser;
+  var SHOP_MACHINES = ["5-14","5-15","5-16","5-17","5-18","5-19","5-20","5-21","5-24","5-25","5-29","5-30",
+    "5-31","5-32","5-33","5-34","5-35","5-36","5-37","5-38","5-39","5-40","5-41"];
+  function shopList(keep) {
+    var jobs = {};
+    (keep || []).forEach(function (m) { if (m.job) jobs[m.name] = m.job; });
+    return SHOP_MACHINES.map(function (n) { return { id: "m-" + n, name: n, job: jobs[n] || null }; });
+  }
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function load() {
+    try {
+      var r = localStorage.getItem(LS);
+      if (!r) { state.machines = shopList(); save(); return; }
+      var s = JSON.parse(r);
+      state.machines = shopList(Array.isArray(s.machines) ? s.machines : []);
+      state.mine = Array.isArray(s.mine) ? s.mine : null;
+      state.showAll = !!s.showAll;
+      state.settings = Object.assign(state.settings, s.settings || {});
+      state.settings.combo = Object.assign({ sep: "enter", wo: true, step: true, emp: true, mach: true }, state.settings.combo || {});
+    } catch (e) {}
+    state.machines.sort(natural);
+  }
+  var saveFailed = false;
+  function save() {
+    try { localStorage.setItem(LS, JSON.stringify(state)); saveFailed = false; }
+    catch (e) { saveFailed = true; }
+  }
+  function natural(a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }); }
+
+  /* ---------- machines ---------- */
+  function visibleMachines() {
+    if (state.showAll) return state.machines;
+    var mine = state.mine || [];
+    return state.machines.filter(function (m) { return mine.indexOf(m.name) !== -1; });
+  }
+
+  function renderMachines() {
+    var host = $("machines"); host.textContent = "";
+    var list = visibleMachines();
+    var n = list.length, running = list.filter(function (m) { return m.job; }).length;
+    $("count").textContent = n ? running + " running · " + (n - running) + " idle" : "";
+    if (!n) {
+      var box = el("div", "empty");
+      box.appendChild(el("h2", null, "Pick your machines"));
+      box.appendChild(el("p", null, "Choose the machines you run. They show up here as tiles you can tap when a job arrives."));
+      var b1 = el("button", "btn primary", "Pick my machines"); b1.type = "button"; b1.onclick = function () { openPicker(false); };
+      box.appendChild(b1); host.appendChild(box);
+      return;
+    }
+    var g = el("div", "grid");
+    list.forEach(function (m) {
+      var t = el("button", "tile" + (m.job ? " run" : "")); t.type = "button";
+      t.appendChild(el("span", "name", m.name));
+      if (m.job) {
+        t.appendChild(el("span", "st", "Running"));
+        t.appendChild(el("span", "wo", "W/O " + m.job.wo));
+        t.appendChild(el("span", "q", "Order " + m.job.orderQty + " · Mfg " + m.job.manfQty));
+        if (m.job.loc) t.appendChild(el("span", "q", "Mat: " + m.job.loc));
+      } else {
+        t.appendChild(el("span", "st", "Idle"));
+        t.appendChild(el("span", "q", "Tap to add a job"));
+      }
+      t.onclick = function () { openMachine(m.id); };
+      g.appendChild(t);
+    });
+    host.appendChild(g);
+  }
+
+  /* ---------- sheets ---------- */
+  function closeLayer() { $("layer").textContent = ""; }
+  function openSheet(lock) {
+    closeLayer();
+    var scrim = el("div", "scrim"), sheet = el("div", "sheet");
+    scrim.appendChild(sheet);
+    scrim.addEventListener("click", function (e) { if (!lock && e.target === scrim) closeLayer(); });
+    $("layer").appendChild(scrim);
+    return sheet;
+  }
+  function field(label, id, val, mode) {
+    var f = el("div", "field"), l = el("label", null, label); l.htmlFor = id;
+    var i = document.createElement("input"); i.id = id; i.type = "text"; i.value = val == null ? "" : val; i.autocomplete = "off";
+    if (mode) i.inputMode = mode;
+    var hint = el("span", "hint"); hint.id = id + "-hint";
+    f.appendChild(l); f.appendChild(i); f.appendChild(hint);
+    i.addEventListener("input", function () { f.classList.remove("check"); hint.textContent = ""; });
+    return f;
+  }
+
+  /* ---------- reading the traveler on the phone ---------- */
+  var workerPromise = null;
+  var progressCb = null;
+  function getWorker() {
+    if (workerPromise) return workerPromise;
+    var base = new URL(".", location.href).href;
+    workerPromise = Tesseract.createWorker("eng", 1, {
+      workerPath: base + "vendor/worker.min.js",
+      corePath: base + "vendor/core",
+      langPath: base + "vendor/lang",
+      gzip: true,
+      logger: function (m) { if (progressCb && m.status === "recognizing text") progressCb(m.progress); }
+    }).catch(function (e) { workerPromise = null; throw e; });
+    return workerPromise;
+  }
+
+  function prepare(file) {
+    return new Promise(function (res, rej) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        var s = Math.min(1, 2200 / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+        var x = c.getContext("2d");
+        x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+        x.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        res(c);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error("load")); };
+      img.src = url;
+    });
+  }
+
+  // Up to three reads with different page layouts. Stops once two reads agree on everything.
+  function readTraveler(file, onStatus) {
+    var reads = [], modes = ["4", "6", "11"];
+    return Promise.all([prepare(file), getWorker()]).then(function (r) {
+      var canvas = r[0], worker = r[1];
+      function pass(i) {
+        var done = reads.length >= 2 && (function () {
+          var c = P.consensus(reads); return !c.check.wo && !c.check.orderQty && !c.check.manfQty;
+        })();
+        if (i >= modes.length || done) return P.consensus(reads);
+        onStatus("Reading the traveler… pass " + (i + 1), 0);
+        progressCb = function (p) { onStatus("Reading the traveler… pass " + (i + 1), p); };
+        return worker.setParameters({ tessedit_pageseg_mode: modes[i] }).then(function () {
+          return worker.recognize(canvas);
+        }).then(function (out) {
+          reads.push(P.parseTraveler(out.data.text));
+          return pass(i + 1);
+        });
+      }
+      return pass(0);
+    });
+  }
+
+  /* ---------- machine sheet ---------- */
+  function openMachine(id) {
+    var m = state.machines.filter(function (x) { return x.id === id; })[0]; if (!m) return;
+    var sheet = openSheet();
+    var head = el("div", "row"); head.appendChild(el("h2", null, m.name));
+    var x = el("button", "btn small", "Close"); x.type = "button"; x.onclick = closeLayer; head.appendChild(x);
+    sheet.appendChild(head);
+
+    getWorker().catch(function () {}); // warm up the reader while the sheet is open
+
+    var msg = el("p", "note");
+    var bar = el("div", "bar"), barFill = el("i"); bar.appendChild(barFill); bar.hidden = true;
+    var thumbHost = el("div");
+    var cam = document.createElement("input"); cam.type = "file"; cam.accept = "image/*"; cam.setAttribute("capture", "environment"); cam.hidden = true; cam.id = "camIn";
+    var gal = document.createElement("input"); gal.type = "file"; gal.accept = "image/*"; gal.hidden = true; gal.id = "galIn";
+
+    var scanRow = el("div", "row");
+    var sb = el("button", "btn primary", "Scan traveler"); sb.type = "button"; sb.onclick = function () { cam.click(); };
+    var gb = el("button", "btn", "Choose photo"); gb.type = "button"; gb.onclick = function () { gal.click(); };
+    scanRow.appendChild(sb); scanRow.appendChild(gb);
+
+    var fWo = field("Work order #", "fWo", m.job ? m.job.wo : "", "numeric");
+    var fOq = field("Order qty", "fOq", m.job ? m.job.orderQty : "", "numeric");
+    var fMq = field("Manfact qty", "fMq", m.job ? m.job.manfQty : "", "numeric");
+    var fr = el("div", "row"); fr.appendChild(fWo); fr.appendChild(fOq); fr.appendChild(fMq);
+    var fLoc = field("Material location (type it in)", "fLoc", m.job ? m.job.loc : "");
+
+    function handle(file) {
+      if (!file) return;
+      thumbHost.textContent = "";
+      var url = URL.createObjectURL(file);
+      var img = el("img", "thumb"); img.alt = "Traveler photo"; img.src = url; thumbHost.appendChild(img);
+      msg.className = "note"; msg.textContent = "Reading the traveler…";
+      bar.hidden = false; barFill.style.width = "0%";
+      sb.disabled = gb.disabled = true;
+      readTraveler(file, function (text, p) {
+        msg.textContent = text; barFill.style.width = Math.round(p * 100) + "%";
+      }).then(function (c) {
+        var map = { wo: fWo, orderQty: fOq, manfQty: fMq };
+        var vals = { wo: "fWo", orderQty: "fOq", manfQty: "fMq" };
+        var missing = [], doubt = [];
+        Object.keys(map).forEach(function (k) {
+          $(vals[k]).value = c.values[k] || "";
+          map[k].classList.remove("check"); $(vals[k] + "-hint").textContent = "";
+          if (!c.values[k]) { missing.push(k); map[k].classList.add("check"); $(vals[k] + "-hint").textContent = "NOT FOUND"; }
+          else if (c.check[k]) { doubt.push(k); map[k].classList.add("check"); $(vals[k] + "-hint").textContent = "CHECK"; }
+        });
+        var names = { wo: "work order", orderQty: "order qty", manfQty: "manfact qty" };
+        if (missing.length) { msg.className = "note err"; msg.textContent = "Could not read the " + missing.map(function (k) { return names[k]; }).join(", ") + ". Type it in, or retake the photo flat and close."; }
+        else if (doubt.length) { msg.className = "note warn"; msg.textContent = "Check the " + doubt.map(function (k) { return names[k]; }).join(", ") + " against the traveler before saving."; }
+        else { msg.className = "note"; msg.textContent = "Check these against the traveler, then tap Save job."; }
+      }).catch(function () {
+        msg.className = "note err";
+        msg.textContent = "The reader could not run. Type the numbers in. If it keeps failing, close the app and open it again with a connection once.";
+      }).then(function () {
+        bar.hidden = true; sb.disabled = gb.disabled = false;
+      });
+    }
+    cam.onchange = function () { handle(cam.files[0]); cam.value = ""; };
+    gal.onchange = function () { handle(gal.files[0]); gal.value = ""; };
+
+    var act = el("div", "row");
+    var sv = el("button", "btn primary", "Save job"); sv.type = "button";
+    sv.onclick = function () {
+      var wo = $("fWo").value.trim(), oq = $("fOq").value.trim(), mq = $("fMq").value.trim();
+      if (!wo) { msg.className = "note err"; msg.textContent = "Enter the work order number first."; return; }
+      m.job = { wo: wo, orderQty: oq, manfQty: mq, loc: $("fLoc").value.trim(), at: (m.job && m.job.at && m.job.wo === wo) ? m.job.at : new Date().toISOString() };
+      save(); renderAll(); closeLayer();
+    };
+    act.appendChild(sv);
+    var bcHost = el("div"); bcHost.style.display = "grid"; bcHost.style.gap = "12px";
+    var bb = el("button", "btn", "Show barcodes"); bb.type = "button";
+    var cLab = el("label", "chk"), cBox = document.createElement("input");
+    cBox.type = "checkbox"; cBox.id = "cCheck"; cBox.checked = !!state.settings.combo.c;
+    cLab.appendChild(cBox); cLab.appendChild(document.createTextNode(" Add C after operation code"));
+    function buildBarcodes() {
+      var s = state.settings, useC = cBox.checked;
+      var woNum = $("fWo").value.trim().replace(/^w/i, "");
+      bcHost.textContent = "";
+      bcHost.appendChild(makeInOut(m, $("fWo").value));
+      bcHost.appendChild(makeCombo(m, $("fWo").value, useC));
+      bcHost.appendChild(makeBc("Work order", woNum ? "W" + woNum : ""));
+      bcHost.appendChild(makeBc("Operation code", s.step));
+      if (useC) bcHost.appendChild(makeBc("C", "C"));
+      bcHost.appendChild(makeBc("Employee number", s.employee));
+      bcHost.appendChild(makeBc("Machine number", m.name));
+    }
+    cBox.onchange = function () {
+      state.settings.combo.c = cBox.checked; save();
+      if (bcHost.firstChild) buildBarcodes();
+    };
+    bb.onclick = function () {
+      if (bcHost.firstChild) { bcHost.textContent = ""; bb.textContent = "Show barcodes"; return; }
+      buildBarcodes(); bb.textContent = "Hide barcodes";
+    };
+    act.appendChild(bb);
+    if (m.job) {
+      var clr = el("button", "btn danger", "Clear job"); clr.type = "button";
+      clr.onclick = function () { m.job = null; save(); renderAll(); closeLayer(); };
+      act.appendChild(clr);
+    }
+    [scanRow, thumbHost, bar, msg, fr, fLoc, act, cLab, bcHost, cam, gal].forEach(function (n) { sheet.appendChild(n); });
+    if (m.job && m.job.at) {
+      var d = new Date(m.job.at);
+      sheet.appendChild(el("p", "note", "Started " + d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })));
+    }
+  }
+
+  /* ---------- pick my machines + backup ---------- */
+  function openPicker(first) {
+    var sheet = openSheet(first);
+    var head = el("div", "row"); head.appendChild(el("h2", null, first ? "Pick your machines" : "My machines"));
+    var done = el("button", "btn small primary", "Done"); done.type = "button";
+    function count() { return state.mine ? state.mine.length : 0; }
+    function refresh() { done.disabled = first && count() === 0 && !state.showAll; }
+    done.onclick = function () {
+      if (done.disabled) return;
+      if (state.mine === null) state.mine = [];
+      save(); renderAll(); closeLayer();
+    };
+    head.appendChild(done); sheet.appendChild(head);
+    sheet.appendChild(el("p", "note", "Tick the machines you run. The others are hidden on this phone only. Nobody else's screen changes."));
+    var list = el("div", "picklist");
+    state.machines.forEach(function (m) {
+      var lab = el("label", "chk"), box = document.createElement("input");
+      box.type = "checkbox"; box.id = "pk-" + m.name;
+      box.checked = !!state.mine && state.mine.indexOf(m.name) !== -1;
+      box.onchange = function () {
+        if (!state.mine) state.mine = [];
+        var i = state.mine.indexOf(m.name);
+        if (box.checked && i === -1) state.mine.push(m.name);
+        if (!box.checked && i !== -1) state.mine.splice(i, 1);
+        save(); renderAll(); refresh();
+      };
+      lab.appendChild(box); lab.appendChild(document.createTextNode(" " + m.name)); list.appendChild(lab);
+    });
+    sheet.appendChild(list);
+    var allLab = el("label", "chk"), allBox = document.createElement("input");
+    allBox.type = "checkbox"; allBox.id = "showAll"; allBox.checked = state.showAll;
+    allBox.onchange = function () { state.showAll = allBox.checked; save(); renderAll(); refresh(); };
+    allLab.appendChild(allBox); allLab.appendChild(document.createTextNode(" Show all machines on my screen"));
+    sheet.appendChild(allLab);
+    refresh();
+
+    sheet.appendChild(el("hr", "sep"));
+    sheet.appendChild(el("p", "note", "Everything is saved on this phone only. Make a backup file before you clear browser data or change phones."));
+    var br = el("div", "row");
+    var ex = el("button", "btn", "Back up"); ex.type = "button";
+    ex.onclick = function () {
+      var blob = new Blob([JSON.stringify(state)], { type: "application/json" });
+      var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "cnc-operator-board-backup.json";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    };
+    var im = el("button", "btn", "Restore"); im.type = "button";
+    var fi = document.createElement("input"); fi.type = "file"; fi.accept = "application/json,.json"; fi.hidden = true;
+    im.onclick = function () { fi.click(); };
+    var rmsg = el("p", "note");
+    fi.onchange = function () {
+      var file = fi.files[0]; if (!file) return;
+      file.text().then(function (t) {
+        var s = JSON.parse(t);
+        if (!s || !Array.isArray(s.machines)) throw new Error("bad");
+        state.machines = shopList(s.machines.filter(function (m) { return m && m.name; }));
+        state.mine = Array.isArray(s.mine) ? s.mine : state.mine;
+        state.showAll = !!s.showAll;
+        state.settings = Object.assign({ employee: "", step: "005", combo: { sep: "enter", wo: true, step: true, emp: true, mach: true } }, s.settings || {});
+        save(); renderAll(); openPicker(false);
+      }).catch(function () { rmsg.className = "note err"; rmsg.textContent = "That file is not a backup from this app."; });
+    };
+    br.appendChild(ex); br.appendChild(im); sheet.appendChild(br); sheet.appendChild(rmsg); sheet.appendChild(fi);
+  }
+
+  /* ---------- scan-all barcode ---------- */
+  function comboParts(m, woRaw, useC) {
+    var s = state.settings, c = s.combo, parts = [], missing = [];
+    var woNum = String(woRaw || "").trim().replace(/^w/i, "");
+    function add(on, label, v) { if (!on) return; if (v) parts.push(v); else missing.push(label); }
+    add(c.wo, "work order", woNum ? "W" + woNum : "");
+    add(c.step, "operation code", s.step);
+    if (useC) parts.push("C");
+    add(c.emp, "employee number", s.employee);
+    add(c.mach, "machine number", m.name);
+    return { parts: parts, missing: missing };
+  }
+  function seqCard(label, parts, missing, crlf, caption) {
+    var c = state.settings.combo;
+    var d = el("div", "bc"); d.appendChild(el("span", "lbl", label));
+    if (!parts.length || missing.length) {
+      d.appendChild(el("p", "note", missing.length ? "Not ready. Missing: " + missing.join(", ") + "." : "Choose what goes in it on the Barcodes tab."));
+      return d;
+    }
+    var sepChar = crlf ? "\r\n" : (c.sep === "tab" ? "\t" : "\r");
+    var value = parts.join(sepChar);
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); d.appendChild(svg);
+    try { JsBarcode(svg, value, { format: "CODE128", width: 2, height: 120, displayValue: false, margin: 10, background: "#ffffff", lineColor: "#000000" }); }
+    catch (e) { d.removeChild(svg); d.appendChild(el("p", "note", "This combination cannot be made into a barcode.")); return d; }
+    if (caption) d.appendChild(el("span", "cap", caption));
+    else d.appendChild(el("span", "cap", parts.map(function (p) { return p === "" ? "(Enter)" : p; }).join(c.sep === "tab" ? "  \u21E5  " : "  \u21B5  ")));
+    d.appendChild(el("span", "tapnote", "Tap to enlarge"));
+    d.style.cursor = "pointer";
+    d.onclick = function () { enlarge(value); };
+    return d;
+  }
+  function makeCombo(m, woRaw, useC) {
+    var r = comboParts(m, woRaw, useC);
+    return seqCard("Scan all (one barcode)", r.parts, r.missing);
+  }
+  // Scan in / out codes, tested on the shop system with the Eyoyo scanner (Dec 2026).
+  // Every Enter is CR+LF; CR alone was dropped. The system needs a pause before some prompts,
+  // and one barcode cannot hold a pause, so each pause starts a new scan.
+  // Scan in:  1) details, Enter, Y, Enter   2) E, Enter
+  // Scan out: 1) details, Enter             2) Y, Enter   3) E, Enter
+  function makeInOut(m, woRaw) {
+    var s = state.settings, parts = [], missing = [];
+    var woNum = String(woRaw || "").trim().replace(/^w/i, "");
+    if (woNum) parts.push("W" + woNum); else missing.push("work order");
+    if (s.step) parts.push(s.step); else missing.push("operation code");
+    if (s.employee) parts.push(s.employee); else missing.push("employee number");
+    parts.push(m.name);
+    var ent = "  \u21B5  ", det = parts.join(ent);
+    var frag = document.createDocumentFragment();
+    frag.appendChild(seqCard("Scan IN: 1 of 2, job details then Y", parts.concat(["", "Y", ""]), missing, true, det + ent + "(Enter)" + ent + "Y" + ent));
+    frag.appendChild(seqCard("Scan IN: 2 of 2, E (after it accepts the Y)", ["E", ""], [], true, "E" + ent));
+    frag.appendChild(seqCard("Scan OUT: 1 of 3, job details", parts.concat(["", ""]), missing, true, det + ent + "(Enter)" + ent));
+    frag.appendChild(seqCard("Scan OUT: 2 of 3, Y (after the prompt appears)", ["Y", ""], [], true, "Y" + ent));
+    frag.appendChild(seqCard("Scan OUT: 3 of 3, E (after it accepts the Y)", ["E", ""], [], true, "E" + ent));
+    return frag;
+  }
+  function enlarge(value) {
+    var box = el("div", "full");
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); box.appendChild(svg);
+    JsBarcode(svg, value, { format: "CODE128", width: 2, height: 160, displayValue: false, margin: 14, background: "#ffffff", lineColor: "#000000" });
+    var hint = el("div", "x");
+    function fit() {
+      svg.style.width = Math.round(window.innerWidth * 0.96) + "px"; svg.style.height = "auto";
+      hint.textContent = window.innerHeight > window.innerWidth ? "Turn your phone sideways for a wider barcode. Tap to close." : "Tap to close";
+    }
+    fit(); window.addEventListener("resize", fit);
+    box.appendChild(hint);
+    box.onclick = function () { window.removeEventListener("resize", fit); box.remove(); };
+    document.body.appendChild(box);
+  }
+
+  /* ---------- barcodes ---------- */
+  var BC = { format: "CODE128", width: 3, height: 110, fontSize: 26, font: "IBM Plex Mono", margin: 10, background: "#ffffff", lineColor: "#000000" };
+  function makeBc(label, val, hide) {
+    var d = el("div", "bc"); d.appendChild(el("span", "lbl", label));
+    if (!val) { d.appendChild(el("p", "note", "Not set yet. Add it on the Barcodes tab.")); return d; }
+    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); d.appendChild(s);
+    try { JsBarcode(s, val, Object.assign({ displayValue: !hide }, BC)); }
+    catch (e) { d.removeChild(s); d.appendChild(el("p", "note", "This value cannot be made into a barcode.")); }
+    return d;
+  }
+  function drawBarcode(svgId, val, hide) {
+    var s = $(svgId); s.textContent = "";
+    if (!val) return;
+    try { JsBarcode(s, val, Object.assign({ displayValue: !hide }, BC)); } catch (e) {}
+  }
+  function renderBarcodes() {
+    var s = state.settings;
+    syncCombo();
+    drawBarcode("bcStep", s.step); drawBarcode("bcEmp", s.employee);
+    $("bcMsg").textContent = saveFailed ? "This browser would not save your changes. Turn off private browsing, or install the app to your home screen."
+      : (!s.employee && !s.step ? "Type your employee number and operation code below to make your barcodes." : "");
+    [["inEmp", "employee"], ["inStep", "step"]].forEach(function (p) {
+      if ($(p[0]) !== document.activeElement) $(p[0]).value = s[p[1]] || "";
+    });
+  }
+  function onSettingsInput() {
+    var s = state.settings;
+    s.employee = $("inEmp").value.trim(); s.step = $("inStep").value.trim();
+    drawBarcode("bcStep", s.step); drawBarcode("bcEmp", s.employee);
+    save(); $("bcMsg").textContent = saveFailed ? "This browser would not save your changes." : "";
+  }
+
+  /* ---------- tabs and boot ---------- */
+  function tab(which) {
+    var m = which === "m";
+    $("viewMachines").hidden = !m; $("viewBarcodes").hidden = m;
+    $("tabM").setAttribute("aria-selected", m); $("tabB").setAttribute("aria-selected", !m);
+    $("editBtn").hidden = !m;
+    if (!m) renderBarcodes();
+  }
+  function renderAll() { renderMachines(); if (!$("viewBarcodes").hidden) renderBarcodes(); }
+
+  $("tabM").onclick = function () { tab("m"); }; $("tabB").onclick = function () { tab("b"); };
+  $("editBtn").onclick = function () { openPicker(false); };
+  ["inEmp", "inStep"].forEach(function (id) { $(id).oninput = onSettingsInput; });
+  var CB = { cbWo: "wo", cbStep: "step", cbEmp: "emp", cbMach: "mach" };
+  function syncCombo() {
+    var c = state.settings.combo;
+    Object.keys(CB).forEach(function (id) { $(id).checked = !!c[CB[id]]; });
+    $("sepEnter").checked = c.sep !== "tab"; $("sepTab").checked = c.sep === "tab";
+  }
+  Object.keys(CB).forEach(function (id) { $(id).onchange = function () { state.settings.combo[CB[id]] = $(id).checked; save(); }; });
+  $("sepEnter").onchange = $("sepTab").onchange = function () { state.settings.combo.sep = $("sepTab").checked ? "tab" : "enter"; save(); };
+
+  load();
+  renderAll();
+  if (state.mine === null && !state.showAll) openPicker(true);
+
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+  }
+})();
