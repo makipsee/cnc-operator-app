@@ -334,8 +334,8 @@
       if (!mode) return;
       if (mode === "in") { bcHost.appendChild(makeIn(m, wo)); return; }
       if (mode === "out") { bcHost.appendChild(makeOut(m, wo)); return; }
-      bcHost.appendChild(makeIn(m, wo));
-      bcHost.appendChild(makeOut(m, wo));
+      bcHost.appendChild(makeIn(m, wo, true));
+      bcHost.appendChild(makeOut(m, wo, true));
       bcHost.appendChild(makeCombo(m, wo, useC));
       bcHost.appendChild(makeBc("Work order", woNum ? "W" + woNum : ""));
       bcHost.appendChild(makeBc("Operation code", s.step));
@@ -480,22 +480,33 @@
     return { parts: parts, missing: missing };
   }
   var ENT = "  \u21B5  ";
-  function makeIn(m, woRaw) {
+  // Tested on the shop system Dec 16 2026: spaces + Enter give the system the pause it needs,
+  // so scan in and scan out each fit in one code. In: 2 spaces before E. Out: 1 space before Y and before E.
+  // withSteps also adds the older step-by-step codes as a backup.
+  function makeIn(m, woRaw, withSteps) {
     var j = jobParts(m, woRaw), det = j.parts.join(ENT);
     var frag = document.createDocumentFragment();
-    frag.appendChild(seqCard("Scan IN: 1 of 2, job details then Y", j.parts.concat(["", "Y", ""]), j.missing, true, det + ENT + "(Enter)" + ENT + "Y" + ENT));
-    frag.appendChild(seqCard("Scan IN: 2 of 2, E (after it accepts the Y)", ["E", ""], [], true, "E" + ENT));
+    frag.appendChild(seqCard("Scan IN (one scan)", j.parts.concat(["", "Y", "  ", "E", ""]), j.missing, true,
+      det + ENT + "(Enter)" + ENT + "Y" + ENT + "(2 spaces)" + ENT + "E" + ENT));
+    if (withSteps) {
+      frag.appendChild(seqCard("Backup scan IN: 1 of 2, job details then Y", j.parts.concat(["", "Y", ""]), j.missing, true, det + ENT + "(Enter)" + ENT + "Y" + ENT));
+      frag.appendChild(seqCard("Backup scan IN: 2 of 2, E (after it accepts the Y)", ["E", ""], [], true, "E" + ENT));
+    }
     return frag;
   }
-  function makeOut(m, woRaw) {
+  function makeOut(m, woRaw, withSteps) {
     var j = jobParts(m, woRaw);
     // Final count (asked for when the job is ticked Finished) goes right after the machine number.
     if (m.job && m.job.finished && m.job.finalCount) j.parts.push(String(m.job.finalCount));
     var det = j.parts.join(ENT);
     var frag = document.createDocumentFragment();
-    frag.appendChild(seqCard("Scan OUT: 1 of 3, job details", j.parts.concat(["", ""]), j.missing, true, det + ENT + "(Enter)" + ENT));
-    frag.appendChild(seqCard("Scan OUT: 2 of 3, Y (after the prompt appears)", ["Y", ""], [], true, "Y" + ENT));
-    frag.appendChild(seqCard("Scan OUT: 3 of 3, E (after it accepts the Y)", ["E", ""], [], true, "E" + ENT));
+    frag.appendChild(seqCard("Scan OUT (one scan)", j.parts.concat(["", " ", "Y", " ", "E", ""]), j.missing, true,
+      det + ENT + "(Enter)" + ENT + "(space)" + ENT + "Y" + ENT + "(space)" + ENT + "E" + ENT));
+    if (withSteps) {
+      frag.appendChild(seqCard("Backup scan OUT: 1 of 3, job details", j.parts.concat(["", ""]), j.missing, true, det + ENT + "(Enter)" + ENT));
+      frag.appendChild(seqCard("Backup scan OUT: 2 of 3, Y (after the prompt appears)", ["Y", ""], [], true, "Y" + ENT));
+      frag.appendChild(seqCard("Backup scan OUT: 3 of 3, E (after it accepts the Y)", ["E", ""], [], true, "E" + ENT));
+    }
     return frag;
   }
   function enlarge(value) {
