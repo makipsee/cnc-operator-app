@@ -310,8 +310,8 @@
     var fWo = field("Work order #", "fWo", m.job ? m.job.wo : "", "numeric");
     var fOq = field("Order qty", "fOq", m.job ? m.job.orderQty : "", "numeric");
     var fMq = field("Manfact qty", "fMq", m.job ? m.job.manfQty : "", "numeric");
-    var fr = el("div", "row"); fr.appendChild(fWo); fr.appendChild(fOq); fr.appendChild(fMq);
-    var fLoc = field("Material location (type it in)", "fLoc", m.job ? m.job.loc : "");
+    var fLoc = field("Material location", "fLoc", m.job ? m.job.loc : "");
+    var fr = el("div", "row"); fr.appendChild(fWo); fr.appendChild(fOq); fr.appendChild(fMq); fr.appendChild(fLoc);
 
     function handle(file) {
       if (!file) return;
@@ -420,7 +420,7 @@
       clr.onclick = function () { m.job = null; save(); pushJob(m); renderAll(); closeLayer(); };
       act.appendChild(clr);
     }
-    [scanRow, thumbHost, bar, msg, fr, fLoc, act, bcRow, cLab, bcHost, cam, gal].forEach(function (n) { sheet.appendChild(n); });
+    [scanRow, thumbHost, bar, msg, fr, act, bcRow, cLab, bcHost, cam, gal].forEach(function (n) { sheet.appendChild(n); });
     if (m.job && m.job.at) {
       var d = new Date(m.job.at);
       sheet.appendChild(el("p", "note", "Started " + d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })));
