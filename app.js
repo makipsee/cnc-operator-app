@@ -56,11 +56,12 @@
     var g = el("div", "grid");
     list.forEach(function (m) {
       var fin = !!(m.job && m.job.finished);
-      var card = el("div", "card" + (m.job ? " hasjob" : "") + (fin ? " done" : ""));
+      var scanned = !!(m.job && m.job.scannedIn && !m.job.scannedOut);
+      var card = el("div", "card" + (m.job ? " hasjob" : "") + (fin ? " done" : "") + (scanned ? " scanned" : ""));
       var t = el("button", "tile" + (m.job ? (fin ? " done" : " run") : "")); t.type = "button";
       t.appendChild(el("span", "name", m.name));
       if (m.job) {
-        t.appendChild(el("span", "st", fin ? "Finished \u2713" : "Running"));
+        t.appendChild(el("span", "st", (fin ? "Finished \u2713" : "Running") + (scanned ? " · Scanned in" : (m.job.scannedOut ? " · Scanned out" : ""))));
         t.appendChild(el("span", "wo", "W/O " + m.job.wo));
         t.appendChild(el("span", "q", "Order " + m.job.orderQty + " · Mfg " + m.job.manfQty));
         if (m.job.loc) t.appendChild(el("span", "q", "Mat: " + m.job.loc));
@@ -98,6 +99,24 @@
       if (!box.checked) { setFinished(m, false, ""); return; }
       box.checked = false; // stays unticked until a final count is saved
       askCount(m, function (count) { setFinished(m, true, count); });
+    };
+    return lab;
+  }
+  // Scanned in / Scanned out ticks. Shared with every phone; a scanned-in machine gets a highlight.
+  // Ticking one clears the other, so a machine is either scanned in or scanned out.
+  function scanBox(m, field) {
+    var label = field === "scannedIn" ? "Scanned in" : "Scanned out";
+    var lab = el("label", "chk scanchk"), box = document.createElement("input");
+    box.type = "checkbox"; box.id = "sc-" + field;
+    box.checked = !!(m.job && m.job[field]);
+    lab.appendChild(box); lab.appendChild(el("span", null, label));
+    if (!m.job) { box.disabled = true; lab.appendChild(el("span", "note", " (save the job first)")); return lab; }
+    box.onchange = function () {
+      var f = {}; f[field] = box.checked;
+      if (box.checked) f[field === "scannedIn" ? "scannedOut" : "scannedIn"] = false;
+      Object.keys(f).forEach(function (k) { m.job[k] = f[k]; });
+      save(); renderAll();
+      if (SB) SB.setFields(m.name, f).catch(function () { pushJob(m); });
     };
     return lab;
   }
@@ -310,7 +329,8 @@
       if (!wo) { msg.className = "note err"; msg.textContent = "Enter the work order number first."; return; }
       var same = !!(m.job && m.job.wo === wo);
       m.job = { wo: wo, orderQty: oq, manfQty: mq, loc: $("fLoc").value.trim(), at: (same && m.job.at) ? m.job.at : new Date().toISOString(),
-        finished: same ? !!m.job.finished : false, finishedBy: same ? (m.job.finishedBy || "") : "", finishedAt: same ? (m.job.finishedAt || "") : "" };
+        finished: same ? !!m.job.finished : false, finishedBy: same ? (m.job.finishedBy || "") : "", finishedAt: same ? (m.job.finishedAt || "") : "",
+        finalCount: same ? (m.job.finalCount || "") : "", scannedIn: same ? !!m.job.scannedIn : false, scannedOut: same ? !!m.job.scannedOut : false };
       save(); pushJob(m); renderAll(); closeLayer();
     };
     act.appendChild(sv);
@@ -332,10 +352,10 @@
         bcBtns[k].setAttribute("aria-pressed", k === mode);
       });
       if (!mode) return;
-      if (mode === "in") { bcHost.appendChild(makeIn(m, wo)); return; }
-      if (mode === "out") { bcHost.appendChild(makeOut(m, wo)); return; }
-      bcHost.appendChild(makeIn(m, wo, true));
-      bcHost.appendChild(makeOut(m, wo, true));
+      if (mode === "in") { bcHost.appendChild(makeIn(m, wo)); bcHost.appendChild(scanBox(m, "scannedIn")); return; }
+      if (mode === "out") { bcHost.appendChild(makeOut(m, wo)); bcHost.appendChild(scanBox(m, "scannedOut")); return; }
+      bcHost.appendChild(makeIn(m, wo, true)); bcHost.appendChild(scanBox(m, "scannedIn"));
+      bcHost.appendChild(makeOut(m, wo, true)); bcHost.appendChild(scanBox(m, "scannedOut"));
       bcHost.appendChild(makeCombo(m, wo, useC));
       bcHost.appendChild(makeBc("Work order", woNum ? "W" + woNum : ""));
       bcHost.appendChild(makeBc("Operation code", s.step));
