@@ -105,7 +105,7 @@
   // Scanned in / Scanned out ticks. Shared with every phone; a scanned-in machine gets a highlight.
   // Ticking one clears the other, so a machine is either scanned in or scanned out.
   function scanBox(m, field) {
-    var label = field === "scannedIn" ? "Scanned in" : "Scanned out";
+    var label = field === "scannedIn" ? "Scanned in \u00b7 Entrada registrada" : "Scanned out \u00b7 Salida registrada";
     var lab = el("label", "chk scanchk"), box = document.createElement("input");
     box.type = "checkbox"; box.id = "sc-" + field;
     box.checked = !!(m.job && m.job[field]);
@@ -119,6 +119,31 @@
       if (SB) SB.setFields(m.name, f).catch(function () { pushJob(m); });
     };
     return lab;
+  }
+  // Asks In or Out before showing the scan code, in English and Spanish.
+  function askInOut(m, done) {
+    var box = el("div", "scrim prompt"), card = el("div", "sheet");
+    card.appendChild(el("h2", null, m.name + (m.job && m.job.wo ? " \u00b7 W/O " + m.job.wo : "")));
+    card.appendChild(el("p", "ask", "Are you scanning this job In or Out?"));
+    card.appendChild(el("p", "ask es", "\u00bfEst\u00e1 escaneando este trabajo de Entrada o de Salida?"));
+    var row = el("div", "iorow");
+    function pick(which, en, es) {
+      var b = el("button", "btn iobtn " + which); b.type = "button";
+      b.appendChild(el("span", "en", en)); b.appendChild(el("span", "es", es));
+      b.onclick = function () { box.remove(); done(which); };
+      row.appendChild(b);
+    }
+    pick("in", "IN", "ENTRADA");
+    pick("out", "OUT", "SALIDA");
+    card.appendChild(row);
+    if (m.job && (m.job.scannedIn || m.job.scannedOut)) {
+      card.appendChild(el("p", "note", m.job.scannedIn ? "Last tick: Scanned in \u00b7 \u00daltimo: Entrada" : "Last tick: Scanned out \u00b7 \u00daltimo: Salida"));
+    }
+    var no = el("button", "btn", "Cancel \u00b7 Cancelar"); no.type = "button";
+    no.onclick = function () { box.remove(); };
+    card.appendChild(no);
+    box.addEventListener("click", function (e) { if (e.target === box) box.remove(); });
+    box.appendChild(card); document.body.appendChild(box);
   }
   function setFinished(m, on, count) {
     if (!m.job) return;
@@ -340,7 +365,7 @@
     cLab.appendChild(cBox); cLab.appendChild(document.createTextNode(" Add C after operation code"));
     cLab.style.display = "none";
     var mode = null;
-    var modes = { "in": "Scan in", out: "Scan out", all: "All barcodes" };
+    var modes = { io: "Scan in/out \u00b7 Entrada/Salida", all: "All barcodes" };
     var bcRow = el("div", "row bcbtns"), bcBtns = {};
     function buildBarcodes() {
       var s = state.settings, useC = cBox.checked, wo = $("fWo").value;
@@ -348,12 +373,21 @@
       bcHost.textContent = "";
       cLab.style.display = mode === "all" ? "" : "none";
       Object.keys(bcBtns).forEach(function (k) {
-        bcBtns[k].className = "btn" + (k === mode ? " primary" : "");
-        bcBtns[k].setAttribute("aria-pressed", k === mode);
+        var on = k === mode || (k === "io" && (mode === "in" || mode === "out"));
+        bcBtns[k].className = "btn" + (on ? " primary" : "");
+        bcBtns[k].setAttribute("aria-pressed", on);
       });
       if (!mode) return;
-      if (mode === "in") { bcHost.appendChild(makeIn(m, wo)); bcHost.appendChild(scanBox(m, "scannedIn")); return; }
-      if (mode === "out") { bcHost.appendChild(makeOut(m, wo)); bcHost.appendChild(scanBox(m, "scannedOut")); return; }
+      if (mode === "in" || mode === "out") {
+        var head = el("div", "iohead " + mode);
+        head.appendChild(el("span", "big", mode === "in" ? "SCAN IN \u00b7 ENTRADA" : "SCAN OUT \u00b7 SALIDA"));
+        var sw = el("button", "btn small", mode === "in" ? "Switch to OUT \u00b7 Salida" : "Switch to IN \u00b7 Entrada"); sw.type = "button";
+        sw.onclick = function () { mode = mode === "in" ? "out" : "in"; buildBarcodes(); };
+        head.appendChild(sw); bcHost.appendChild(head);
+        if (mode === "in") { bcHost.appendChild(makeIn(m, wo)); bcHost.appendChild(scanBox(m, "scannedIn")); }
+        else { bcHost.appendChild(makeOut(m, wo)); bcHost.appendChild(scanBox(m, "scannedOut")); }
+        return;
+      }
       bcHost.appendChild(makeIn(m, wo, true)); bcHost.appendChild(scanBox(m, "scannedIn"));
       bcHost.appendChild(makeOut(m, wo, true)); bcHost.appendChild(scanBox(m, "scannedOut"));
       bcHost.appendChild(makeCombo(m, wo, useC));
@@ -370,7 +404,14 @@
     rebuildBarcodes = function () { if (mode) buildBarcodes(); };
     Object.keys(modes).forEach(function (k) {
       var b = el("button", "btn", modes[k]); b.type = "button"; b.setAttribute("aria-pressed", "false");
-      b.onclick = function () { mode = mode === k ? null : k; buildBarcodes(); };
+      b.onclick = function () {
+        if (k === "io") {
+          if (mode === "in" || mode === "out") { mode = null; buildBarcodes(); return; }
+          askInOut(m, function (which) { mode = which; buildBarcodes(); });
+          return;
+        }
+        mode = mode === k ? null : k; buildBarcodes();
+      };
       bcBtns[k] = b; bcRow.appendChild(b);
     });
     if (m.job) {

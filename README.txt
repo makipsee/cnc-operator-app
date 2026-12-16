@@ -17,7 +17,8 @@ INSTALL ON EACH PHONE
 GOOD TO KNOW
   - First open asks which machines you run. Change it later with the My machines button.
     Hiding a machine only affects that phone.
-  - Each machine has Scan in, Scan out and All barcodes buttons. Scan in and Scan out are one
+  - Each machine has a Scan in/out button (it asks In or Out, in English and Spanish) and an
+    All barcodes button. Scan in and Scan out are one
     QR code each (tested Dec 2026). Spaces + Enter inside the code give the system its pause:
       Scan IN:  work order, operation code, employee, machine, Enter, Y, 2 spaces + Enter, E
       Scan OUT: work order, operation code, employee, machine, [final count], Enter,
