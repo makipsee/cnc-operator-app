@@ -104,21 +104,25 @@
   }
   // Scanned in / Scanned out ticks. Shared with every phone; a scanned-in machine gets a highlight.
   // Ticking one clears the other, so a machine is either scanned in or scanned out.
+  // "Scanned in" / "Scanned out" button under the code. Tapping it marks the machine (shared with
+  // every phone; scanned in = highlighted) and goes back to the machine board.
   function scanBox(m, field) {
-    var label = field === "scannedIn" ? "Scanned in \u00b7 Entrada registrada" : "Scanned out \u00b7 Salida registrada";
-    var lab = el("label", "chk scanchk"), box = document.createElement("input");
-    box.type = "checkbox"; box.id = "sc-" + field;
-    box.checked = !!(m.job && m.job[field]);
-    lab.appendChild(box); lab.appendChild(el("span", null, label));
-    if (!m.job) { box.disabled = true; lab.appendChild(el("span", "note", " (save the job first)")); return lab; }
-    box.onchange = function () {
-      var f = {}; f[field] = box.checked;
-      if (box.checked) f[field === "scannedIn" ? "scannedOut" : "scannedIn"] = false;
+    var isIn = field === "scannedIn";
+    var wrap = el("div", "scanact");
+    var btn = el("button", "btn scanbtn " + (isIn ? "in" : "out"));
+    btn.type = "button"; btn.id = "sc-" + field;
+    btn.appendChild(el("span", "en", isIn ? "Scanned in \u2713" : "Scanned out \u2713"));
+    btn.appendChild(el("span", "es", isIn ? "Entrada registrada" : "Salida registrada"));
+    wrap.appendChild(btn);
+    if (!m.job) { btn.disabled = true; wrap.appendChild(el("p", "note", "Save the job first.")); return wrap; }
+    if (m.job[field]) wrap.appendChild(el("p", "note", isIn ? "This machine is already marked scanned in." : "This machine is already marked scanned out."));
+    btn.onclick = function () {
+      var f = {}; f.scannedIn = isIn; f.scannedOut = !isIn;
       Object.keys(f).forEach(function (k) { m.job[k] = f[k]; });
-      save(); renderAll();
+      save(); closeLayer(); renderAll();
       if (SB) SB.setFields(m.name, f).catch(function () { pushJob(m); });
     };
-    return lab;
+    return wrap;
   }
   // Asks In or Out before showing the scan code, in English and Spanish.
   function askInOut(m, done) {
