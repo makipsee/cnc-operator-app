@@ -132,3 +132,6 @@ button:disabled{opacity:.45;cursor:default}
 .scanbtn .es{font:600 14px var(--mono);letter-spacing:.05em}
 .scanbtn.in{background:#1b7f3b;border-color:#1b7f3b;box-shadow:0 0 0 3px var(--hl)}
 .scanbtn.out{background:#b3261e;border-color:#b3261e}
+
+/* Header spans the full width so highlighted cards can't show beside it while scrolling */
+header{margin-left:calc(-1 * max(16px,env(safe-area-inset-left,0px)));margin-right:calc(-1 * max(16px,env(safe-area-inset-right,0px)));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));z-index:15;padding-bottom:14px}
