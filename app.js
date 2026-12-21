@@ -268,6 +268,18 @@
     });
   }
 
+  function isSticker(file, onProgress) {
+    return Promise.all([prepare(file, 2200), getWorker()]).then(function (r) {
+      progressCb = onProgress;
+      return r[1].setParameters({ tessedit_pageseg_mode: "4", tessedit_char_whitelist: "" }).then(function () {
+        return r[1].recognize(r[0]);
+      });
+    }).then(function (out) {
+      var t = out.data.text;
+      return /HEAT|MTRL|RAW\s*M/i.test(t) && !/ORDER\s*QTY|MAN\w*\s*QTY/i.test(t);
+    });
+  }
+
   // Up to three reads with different page layouts. Stops once two reads agree on everything.
   function readTraveler(file, onStatus) { return readPhoto(file, onStatus, P.parseTraveler, ["wo", "orderQty", "manfQty"], "Reading the traveler", 2200, ""); }
   // The sticker's narrow print reads better from a bigger image and with only the characters it uses.
@@ -317,12 +329,8 @@
     var scanRow = el("div", "row");
     var sb = el("button", "btn primary", "Scan traveler"); sb.type = "button"; sb.onclick = function () { cam.click(); };
     var gb = el("button", "btn", "Choose photo"); gb.type = "button"; gb.onclick = function () { gal.click(); };
-    var mb = el("button", "btn primary", "Scan material sticker"); mb.type = "button";
-    mb.onclick = function () { kind = "sticker"; cam.click(); };
-    sb.onclick = function () { kind = "traveler"; cam.click(); };
-    gb.onclick = function () { kind = "traveler"; gal.click(); };
-    var kind = "traveler";
-    scanRow.appendChild(sb); scanRow.appendChild(mb); scanRow.appendChild(gb);
+    sb.textContent = "Scan traveler or sticker";
+    scanRow.appendChild(sb); scanRow.appendChild(gb);
 
     var fWo = field("Work order #", "fWo", m.job ? m.job.wo : "", "numeric");
     var fOq = field("Order qty", "fOq", m.job ? m.job.orderQty : "", "numeric");
@@ -336,7 +344,7 @@
     var fr = el("div", "row"); fr.appendChild(fWo); fr.appendChild(fOq); fr.appendChild(fMq); fr.appendChild(fLoc);
     fr.appendChild(fMat); fr.appendChild(fHeat);
 
-    function busy(on) { bar.hidden = !on; sb.disabled = gb.disabled = mb.disabled = on; }
+    function busy(on) { bar.hidden = !on; sb.disabled = gb.disabled = on; }
     function markField(f, id, val, chk) {
       $(id).value = val || "";
       f.classList.remove("check"); $(id + "-hint").textContent = "";
@@ -383,9 +391,19 @@
       }).then(function () { busy(false); });
     }
 
+    // One button for both: a quick first read decides if the photo is the material sticker
+    // (HEAT # / RAW MTRL lines) or the traveler header, then the matching reader runs.
     function handle(file) {
       if (!file) return;
-      if (kind === "sticker") { kind = "traveler"; handleSticker(file); return; }
+      thumbHost.textContent = "";
+      msg.className = "note"; msg.textContent = "Looking at the photo…";
+      barFill.style.width = "0%"; busy(true);
+      isSticker(file, function (p) { barFill.style.width = Math.round(p * 100) + "%"; }).then(function (yes) {
+        busy(false);
+        if (yes) handleSticker(file); else handleTraveler(file);
+      }, function () { busy(false); handleTraveler(file); });
+    }
+    function handleTraveler(file) {
       thumbHost.textContent = "";
       var url = URL.createObjectURL(file);
       var img = el("img", "thumb"); img.alt = "Traveler photo"; img.src = url; thumbHost.appendChild(img);
