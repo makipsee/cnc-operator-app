@@ -270,11 +270,6 @@
 
   // Up to three reads with different page layouts. Stops once two reads agree on everything.
   function readTraveler(file, onStatus) { return readPhoto(file, onStatus, P.parseTraveler, ["wo", "orderQty", "manfQty"], "Reading the traveler", 2200, ""); }
-  // The sticker's narrow print reads better from a bigger image and with only the characters it uses.
-  function readSticker(file, onStatus) {
-    return readPhoto(file, onStatus, P.parseSticker, ["wo", "heat", "material"], "Reading the material sticker", 3000,
-      "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/#-. ");
-  }
   function readPhoto(file, onStatus, parse, fields, label, maxSide, whitelist) {
     var reads = [], modes = ["4", "6", "11"];
     return Promise.all([prepare(file, maxSide), getWorker()]).then(function (r) {
@@ -317,12 +312,7 @@
     var scanRow = el("div", "row");
     var sb = el("button", "btn primary", "Scan traveler"); sb.type = "button"; sb.onclick = function () { cam.click(); };
     var gb = el("button", "btn", "Choose photo"); gb.type = "button"; gb.onclick = function () { gal.click(); };
-    var mb = el("button", "btn primary", "Scan material sticker"); mb.type = "button";
-    mb.onclick = function () { kind = "sticker"; cam.click(); };
-    sb.onclick = function () { kind = "traveler"; cam.click(); };
-    gb.onclick = function () { kind = "traveler"; gal.click(); };
-    var kind = "traveler";
-    scanRow.appendChild(sb); scanRow.appendChild(mb); scanRow.appendChild(gb);
+    scanRow.appendChild(sb); scanRow.appendChild(gb);
 
     var fWo = field("Work order #", "fWo", m.job ? m.job.wo : "", "numeric");
     var fOq = field("Order qty", "fOq", m.job ? m.job.orderQty : "", "numeric");
@@ -336,56 +326,9 @@
     var fr = el("div", "row"); fr.appendChild(fWo); fr.appendChild(fOq); fr.appendChild(fMq); fr.appendChild(fLoc);
     fr.appendChild(fMat); fr.appendChild(fHeat);
 
-    function busy(on) { bar.hidden = !on; sb.disabled = gb.disabled = mb.disabled = on; }
-    function markField(f, id, val, chk) {
-      $(id).value = val || "";
-      f.classList.remove("check"); $(id + "-hint").textContent = "";
-      if (!val) { f.classList.add("check"); $(id + "-hint").textContent = "NOT FOUND"; }
-      else if (chk) { f.classList.add("check"); $(id + "-hint").textContent = "CHECK"; }
-    }
-    function handleSticker(file) {
-      thumbHost.textContent = "";
-      var img = el("img", "thumb"); img.alt = "Material sticker photo"; img.src = URL.createObjectURL(file); thumbHost.appendChild(img);
-      msg.className = "note"; msg.textContent = "Reading the material sticker…";
-      barFill.style.width = "0%"; busy(true);
-      readSticker(file, function (text, p) {
-        msg.textContent = text; barFill.style.width = Math.round(p * 100) + "%";
-      }).then(function (c) {
-        var v = c.values;
-        var known = (state.materials || []).slice();
-        state.machines.forEach(function (x) { if (x.job && x.job.material) known.push(x.job.material); });
-        var snapped = P.snap(v.material, known);
-        if (snapped !== v.material) { v.material = snapped; c.check.material = false; }
-        // Bar sizes are never written like 8/16, so an even/even size is a misread (often 9 read as 8).
-        var frac = (v.material || "").match(/(\d+)\/(\d+)/);
-        if (frac && +frac[1] % 2 === 0 && +frac[2] % 2 === 0) c.check.material = true;
-        markField(fMat, "fMat", v.material, c.check.material);
-        markField(fHeat, "fHeat", v.heat, c.check.heat);
-        var cur = $("fWo").value.trim().replace(/^w/i, "");
-        var missing = [];
-        if (!v.heat) missing.push("heat #");
-        if (!v.material) missing.push("material type");
-        if (v.wo && !cur) { $("fWo").value = v.wo; fWo.classList.remove("check"); $("fWo-hint").textContent = ""; }
-        if (v.wo && cur && v.wo !== cur) {
-          msg.className = "note err";
-          msg.textContent = "Wrong sticker? It reads W/O " + v.wo + " but this job is W/O " + cur + ". Check it before saving.";
-        } else if (missing.length) {
-          msg.className = "note err"; msg.textContent = "Could not read the " + missing.join(", ") + ". Type it in, or retake the photo close and flat.";
-        } else if (c.check.heat || c.check.material) {
-          msg.className = "note warn";
-          msg.textContent = "Check the " + [c.check.material ? "material type" : "", c.check.heat ? "heat #" : ""].filter(Boolean).join(" and ") + " against the sticker before saving.";
-        } else {
-          msg.className = "note"; msg.textContent = (v.wo ? "Sticker W/O " + v.wo + " matches. " : "") + "Check these against the sticker, then tap Save job.";
-        }
-      }).catch(function () {
-        msg.className = "note err";
-        msg.textContent = "The reader could not run. Type the heat # and material in.";
-      }).then(function () { busy(false); });
-    }
-
+    function busy(on) { bar.hidden = !on; sb.disabled = gb.disabled = on; }
     function handle(file) {
       if (!file) return;
-      if (kind === "sticker") { kind = "traveler"; handleSticker(file); return; }
       thumbHost.textContent = "";
       var url = URL.createObjectURL(file);
       var img = el("img", "thumb"); img.alt = "Traveler photo"; img.src = url; thumbHost.appendChild(img);
