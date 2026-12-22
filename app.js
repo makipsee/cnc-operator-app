@@ -120,6 +120,11 @@
     if (m.job[field]) wrap.appendChild(el("p", "note", isIn ? "This machine is already marked scanned in." : "This machine is already marked scanned out."));
     btn.onclick = function () {
       var f = {}; f.scannedIn = isIn; f.scannedOut = !isIn;
+      if (isIn) {
+        // CNC setups: a scan in after approval makes the machine Running. Before approval it stays put.
+        f.setupWasIn = false;
+        if (m.job.stage === "approved") f.stage = "";
+      }
       Object.keys(f).forEach(function (k) { m.job[k] = f[k]; });
       save(); closeLayer(); renderAll();
       if (SB) SB.setFields(m.name, f).catch(function () { pushJob(m); });
@@ -371,6 +376,8 @@
         finalCount: same ? (m.job.finalCount || "") : "", scannedIn: same ? !!m.job.scannedIn : false, scannedOut: same ? !!m.job.scannedOut : false,
         cycleTime: same ? (m.job.cycleTime || "") : "",
         // Set by the CNC setups app; kept here so saving a job does not end its setup.
+        stage: same ? (m.job.stage == null ? (m.job.setup ? "setup" : "") : m.job.stage) : "",
+        approvedAt: same ? (m.job.approvedAt || "") : "", approvedBy: same ? (m.job.approvedBy || "") : "",
         setup: same ? !!m.job.setup : false, setupAt: same ? (m.job.setupAt || "") : "", setupWasIn: same ? !!m.job.setupWasIn : false,
         material: $("fMat").value.trim(), heat: $("fHeat").value.trim() };
       if (m.job.material) {
