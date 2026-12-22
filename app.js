@@ -370,6 +370,8 @@
         finished: same ? !!m.job.finished : false, finishedBy: same ? (m.job.finishedBy || "") : "", finishedAt: same ? (m.job.finishedAt || "") : "",
         finalCount: same ? (m.job.finalCount || "") : "", scannedIn: same ? !!m.job.scannedIn : false, scannedOut: same ? !!m.job.scannedOut : false,
         cycleTime: same ? (m.job.cycleTime || "") : "",
+        // Set by the CNC setups app; kept here so saving a job does not end its setup.
+        setup: same ? !!m.job.setup : false, setupAt: same ? (m.job.setupAt || "") : "", setupWasIn: same ? !!m.job.setupWasIn : false,
         material: $("fMat").value.trim(), heat: $("fHeat").value.trim() };
       if (m.job.material) {
         state.materials = [m.job.material].concat((state.materials || []).filter(function (v) { return v !== m.job.material; })).slice(0, 40);
