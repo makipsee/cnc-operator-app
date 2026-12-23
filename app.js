@@ -22,6 +22,7 @@
       state.mine = Array.isArray(s.mine) ? s.mine : null;
       state.showAll = !!s.showAll;
       state.materials = Array.isArray(s.materials) ? s.materials : [];
+      state.names = s.names || {};
       state.settings = Object.assign(state.settings, s.settings || {});
       state.settings.combo = Object.assign({ sep: "enter", wo: true, step: true, emp: true, mach: true }, state.settings.combo || {});
     } catch (e) {}
@@ -68,7 +69,7 @@
         if (m.job.loc) t.appendChild(el("span", "q", "Mat: " + m.job.loc));
         if (m.job.material || m.job.heat) t.appendChild(el("span", "q", [m.job.material, m.job.heat ? "Heat " + m.job.heat : ""].filter(Boolean).join(" · ")));
         if (fin && m.job.finalCount) t.appendChild(el("span", "q", "Count " + m.job.finalCount));
-        if (fin && m.job.finishedBy) t.appendChild(el("span", "q", "By " + m.job.finishedBy));
+        if (fin && m.job.finishedBy) t.appendChild(el("span", "q", "By " + byName(m.job.finishedBy)));
       } else {
         t.appendChild(el("span", "st", "Idle"));
         t.appendChild(el("span", "q", "Tap to add a job"));
@@ -83,6 +84,14 @@
 
   /* ---------- shared board (Firebase) ---------- */
   var SB = window.SharedBoard, firstLive = true;
+  // Jobs store "Emp W116". The name for that number comes from the shared employee list, which is
+  // kept in Firebase and never in these files, because this site and its code are public.
+  var PEOPLE = "_employees"; // its entry sits next to the machines on the shared board
+  function empKey(num) { return String(num || "").trim().toUpperCase(); }
+  function byName(by) {
+    var hit = /^Emp (.+)$/.exec(by || "");
+    return (hit && (state.names || {})[empKey(hit[1])]) || by;
+  }
   function whoAmI() { return state.settings.employee ? "Emp " + state.settings.employee : "Operator"; }
   function pushJob(m) { if (SB) SB.setJob(m.name, m.job).catch(function () {}); }
   function finishBox(m, id, cls) {
@@ -92,7 +101,7 @@
     var txt = "Finished";
     if (m.job.finished && cls !== "fin") {
       var bits = [];
-      if (m.job.finishedBy) bits.push(m.job.finishedBy);
+      if (m.job.finishedBy) bits.push(byName(m.job.finishedBy));
       if (m.job.finishedAt) bits.push(new Date(m.job.finishedAt).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }));
       if (bits.length) txt += " (" + bits.join(", ") + ")";
     }
@@ -194,6 +203,10 @@
       state.machines.forEach(function (m) { if (m.job && !(m.name in map)) pushJob(m); });
     }
     var changed = false;
+    if (map[PEOPLE]) {
+      var names = map[PEOPLE].names || {};
+      if (JSON.stringify(names) !== JSON.stringify(state.names || {})) { state.names = names; changed = true; }
+    }
     state.machines.forEach(function (m) {
       if (!(m.name in map)) return;
       if (JSON.stringify(m.job || null) !== JSON.stringify(map[m.name] || null)) { m.job = map[m.name]; changed = true; }
