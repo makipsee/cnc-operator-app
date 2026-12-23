@@ -42,11 +42,20 @@
     return state.machines.filter(function (m) { return mine.indexOf(m.name) !== -1; });
   }
 
+  // Setup steps come from the CNC setups app (job.stage). They are only shown here; a new job starts as
+  // "ready", and a scan in moves "approved" to running. Keep in step with stageOf in CNC setups.
+  var STAGE_TEXT = { ready: "Ready for setup", setup: "In setup", wait: "Waiting for first piece", approved: "Approved" };
+  function stageOf(job) {
+    if (!job || job.finished) return "";
+    var s = job.stage == null ? (job.setup ? "setup" : "") : job.stage;
+    return s === "approved" && job.scannedIn && !job.setupWasIn ? "" : s;
+  }
+
   function renderMachines() {
     var host = $("machines"); host.textContent = "";
     var list = visibleMachines();
-    var n = list.length, running = list.filter(function (m) { return m.job && !m.job.finished; }).length, finished = list.filter(function (m) { return m.job && m.job.finished; }).length;
-    $("count").textContent = n ? running + " running · " + finished + " finished · " + (n - running - finished) + " idle" : "";
+    var n = list.length, before = list.filter(function (m) { return stageOf(m.job); }).length, running = list.filter(function (m) { return m.job && !m.job.finished; }).length - before, finished = list.filter(function (m) { return m.job && m.job.finished; }).length;
+    $("count").textContent = n ? (before ? before + " not running yet · " : "") + running + " running · " + finished + " finished · " + (n - before - running - finished) + " idle" : "";
     if (!n) {
       var box = el("div", "empty");
       box.appendChild(el("h2", null, "Pick your machines"));
@@ -59,11 +68,12 @@
     list.forEach(function (m) {
       var fin = !!(m.job && m.job.finished);
       var scanned = !!(m.job && m.job.scannedIn && !m.job.scannedOut);
-      var card = el("div", "card" + (m.job ? " hasjob" : "") + (fin ? " done" : "") + (scanned ? " scanned" : ""));
-      var t = el("button", "tile" + (m.job ? (fin ? " done" : " run") : "")); t.type = "button";
+      var stage = stageOf(m.job);
+      var card = el("div", "card" + (m.job ? " hasjob" : "") + (fin ? " done" : "") + (stage ? " " + stage : "") + (scanned ? " scanned" : ""));
+      var t = el("button", "tile" + (m.job ? (fin ? " done" : stage ? " " + stage : " run") : "")); t.type = "button";
       t.appendChild(el("span", "name", m.name));
       if (m.job) {
-        t.appendChild(el("span", "st", (fin ? "Finished \u2713" : "Running") + (scanned ? " · Scanned in" : (m.job.scannedOut ? " · Scanned out" : ""))));
+        t.appendChild(el("span", "st", (fin ? "Finished \u2713" : STAGE_TEXT[stage] || "Running") + (scanned ? " · Scanned in" : (m.job.scannedOut ? " · Scanned out" : ""))));
         t.appendChild(el("span", "wo", "W/O " + m.job.wo));
         t.appendChild(el("span", "q", "Order " + m.job.orderQty + " · Mfg " + m.job.manfQty));
         if (m.job.loc) t.appendChild(el("span", "q", "Mat: " + m.job.loc));
@@ -389,7 +399,7 @@
         finalCount: same ? (m.job.finalCount || "") : "", scannedIn: same ? !!m.job.scannedIn : false, scannedOut: same ? !!m.job.scannedOut : false,
         cycleTime: same ? (m.job.cycleTime || "") : "",
         // Set by the CNC setups app; kept here so saving a job does not end its setup.
-        stage: same ? (m.job.stage == null ? (m.job.setup ? "setup" : "") : m.job.stage) : "",
+        stage: same ? (m.job.stage == null ? (m.job.setup ? "setup" : "") : m.job.stage) : "ready",
         approvedAt: same ? (m.job.approvedAt || "") : "", approvedBy: same ? (m.job.approvedBy || "") : "",
         setup: same ? !!m.job.setup : false, setupAt: same ? (m.job.setupAt || "") : "", setupWasIn: same ? !!m.job.setupWasIn : false,
         material: $("fMat").value.trim(), heat: $("fHeat").value.trim() };

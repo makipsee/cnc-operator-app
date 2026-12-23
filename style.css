@@ -6,17 +6,17 @@
 :root{
   --bg:#eceee9; --surface:#ffffff; --fg:#1b2420; --muted:#5d6b63; --line:#cfd5cc;
   --accent:#1f5fae; --accent-fg:#ffffff; --run:#1f5fae; --run-bg:#dce8f7; --idle-bg:#f6f7f4;
-  --hl:#e8a400; --done:#5b3fa0; --done-bg:#ece6f8; --warn:#9a5b00; --danger:#a3281f;
+  --hl:#e8a400; --ready:#475569; --ready-bg:#e1e6ee; --setup:#1558b0; --setup-bg:#d9e8fb; --wait:#a8206a; --wait-bg:#fbe3ef; --appr:#b04a00; --appr-bg:#ffe6cf; --done:#5b3fa0; --done-bg:#ece6f8; --warn:#9a5b00; --danger:#a3281f;
   --display:"Barlow Condensed","Arial Narrow",sans-serif; --body:"Barlow",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#121815; --surface:#1b231f; --fg:#e9eee9; --muted:#9aa89f; --line:#2f3b35;
   --accent:#7ab6ff; --accent-fg:#071f3d; --run:#9cc9ff; --run-bg:#16304d; --idle-bg:#18201c;
-  --hl:#ffc94a; --done:#c4b0ff; --done-bg:#2a2140; --warn:#e6a23c; --danger:#ff8a80; color-scheme:dark}}
+  --hl:#ffc94a; --ready:#b6c2d4; --ready-bg:#2a3341; --setup:#8fc1ff; --setup-bg:#16304f; --wait:#ff9ccb; --wait-bg:#47182f; --appr:#ffab6b; --appr-bg:#4a2608; --done:#c4b0ff; --done-bg:#2a2140; --warn:#e6a23c; --danger:#ff8a80; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#121815; --surface:#1b231f; --fg:#e9eee9; --muted:#9aa89f; --line:#2f3b35;
   --accent:#7ab6ff; --accent-fg:#071f3d; --run:#9cc9ff; --run-bg:#16304d; --idle-bg:#18201c;
-  --hl:#ffc94a; --done:#c4b0ff; --done-bg:#2a2140; --warn:#e6a23c; --danger:#ff8a80; color-scheme:dark}
+  --hl:#ffc94a; --ready:#b6c2d4; --ready-bg:#2a3341; --setup:#8fc1ff; --setup-bg:#16304f; --wait:#ff9ccb; --wait-bg:#47182f; --appr:#ffab6b; --appr-bg:#4a2608; --done:#c4b0ff; --done-bg:#2a2140; --warn:#e6a23c; --danger:#ff8a80; color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0}
 .note.warn{color:var(--warn)}
@@ -135,3 +135,21 @@ button:disabled{opacity:.45;cursor:default}
 
 /* Header spans the full width so highlighted cards can't show beside it while scrolling */
 header{margin-left:calc(-1 * max(16px,env(safe-area-inset-left,0px)));margin-right:calc(-1 * max(16px,env(safe-area-inset-right,0px)));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));z-index:15;padding-bottom:14px}
+
+/* setup steps, same colors as CNC setups */
+.tile.ready{background:var(--ready-bg);border-color:var(--ready)}
+.tile.ready .st,.card.ready.scanned .tile .st{color:var(--ready)}
+.card.ready{border-radius:8px;box-shadow:0 0 0 4px var(--ready)}
+.card.ready .fin{border-color:var(--ready)}
+.tile.setup{background:var(--setup-bg);border-color:var(--setup)}
+.tile.setup .st,.card.setup.scanned .tile .st{color:var(--setup)}
+.card.setup{border-radius:8px;box-shadow:0 0 0 4px var(--setup)}
+.card.setup .fin{border-color:var(--setup)}
+.tile.wait{background:var(--wait-bg);border-color:var(--wait)}
+.tile.wait .st,.card.wait.scanned .tile .st{color:var(--wait)}
+.card.wait{border-radius:8px;box-shadow:0 0 0 4px var(--wait)}
+.card.wait .fin{border-color:var(--wait)}
+.tile.approved{background:var(--appr-bg);border-color:var(--appr)}
+.tile.approved .st,.card.approved.scanned .tile .st{color:var(--appr)}
+.card.approved{border-radius:8px;box-shadow:0 0 0 4px var(--appr)}
+.card.approved .fin{border-color:var(--appr)}
