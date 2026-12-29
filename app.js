@@ -247,6 +247,7 @@
   function openSheet(lock) {
     closeLayer();
     var scrim = el("div", "scrim"), sheet = el("div", "sheet");
+    if (lock) scrim.dataset.lock = "1"; // back.js: Back does not close this one
     scrim.appendChild(sheet);
     scrim.addEventListener("click", function (e) { if (!lock && e.target === scrim) closeLayer(); });
     $("layer").appendChild(scrim);

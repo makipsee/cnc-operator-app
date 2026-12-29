@@ -29,6 +29,8 @@ GOOD TO KNOW
   - Jobs are shared (see SHARED BOARD). Settings and barcode values stay on that phone.
   - Reading is most accurate with the sheet flat, well lit and the header filling the photo.
     Boxes marked CHECK or NOT FOUND need a look before you save.
+  - The phone's back button closes the open machine screen, pop-up or enlarged code. On the board it
+    leaves the app as usual. Closing this way does not save what was typed, same as Close.
   - The machine list is written into the app. To add or rename a machine, get a new version.
 
 SHARED BOARD (new)
