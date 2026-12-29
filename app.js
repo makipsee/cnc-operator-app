@@ -73,13 +73,14 @@
       var t = el("button", "tile" + (m.job ? (fin ? " done" : stage ? " " + stage : " run") : "")); t.type = "button";
       t.appendChild(el("span", "name", m.name));
       if (m.job) {
-        t.appendChild(el("span", "st", (fin ? "Finished \u2713" : STAGE_TEXT[stage] || "Running") + (scanned ? " · Scanned in" : (m.job.scannedOut ? " · Scanned out" : ""))));
+        t.appendChild(el("span", "st", (fin ? "Finished \u2713" : STAGE_TEXT[stage] || "Running") + (scanned ? (m.job.scannedInBy ? "" : " · Scanned in") : (m.job.scannedOut ? " · Scanned out" : ""))));
+        if (scanned && m.job.scannedInBy) t.appendChild(el("span", "q who", "Scanned in by " + byName(m.job.scannedInBy)));
         t.appendChild(el("span", "wo", "W/O " + m.job.wo));
         t.appendChild(el("span", "q", "Order " + m.job.orderQty + " · Mfg " + m.job.manfQty));
         if (m.job.loc) t.appendChild(el("span", "q", "Mat: " + m.job.loc));
         if (m.job.material || m.job.heat) t.appendChild(el("span", "q", [m.job.material, m.job.heat ? "Heat " + m.job.heat : ""].filter(Boolean).join(" · ")));
         if (fin && m.job.finalCount) t.appendChild(el("span", "q", "Count " + m.job.finalCount));
-        if (fin && m.job.finishedBy) t.appendChild(el("span", "q", "By " + byName(m.job.finishedBy)));
+        if (fin && m.job.finishedBy) t.appendChild(el("span", "q", "Finished by " + byName(m.job.finishedBy)));
       } else {
         t.appendChild(el("span", "st", "Idle"));
         t.appendChild(el("span", "q", "Tap to add a job"));
@@ -136,9 +137,10 @@
     btn.appendChild(el("span", "es", isIn ? "Entrada registrada" : "Salida registrada"));
     wrap.appendChild(btn);
     if (!m.job) { btn.disabled = true; wrap.appendChild(el("p", "note", "Save the job first.")); return wrap; }
-    if (m.job[field]) wrap.appendChild(el("p", "note", isIn ? "This machine is already marked scanned in." : "This machine is already marked scanned out."));
+    if (m.job[field]) wrap.appendChild(el("p", "note", isIn ? "This machine is already marked scanned in" + (m.job.scannedInBy ? " by " + byName(m.job.scannedInBy) : "") + "." : "This machine is already marked scanned out."));
     btn.onclick = function () {
       var f = {}; f.scannedIn = isIn; f.scannedOut = !isIn;
+      f.scannedInBy = isIn ? whoAmI() : ""; // shown on the machine in both apps
       if (isIn) {
         // CNC setups: a scan in after approval makes the machine Running. Before approval it stays put.
         f.setupWasIn = false;
@@ -398,6 +400,7 @@
       m.job = { wo: wo, orderQty: oq, manfQty: mq, loc: $("fLoc").value.trim(), at: (same && m.job.at) ? m.job.at : new Date().toISOString(),
         finished: same ? !!m.job.finished : false, finishedBy: same ? (m.job.finishedBy || "") : "", finishedAt: same ? (m.job.finishedAt || "") : "",
         finalCount: same ? (m.job.finalCount || "") : "", scannedIn: same ? !!m.job.scannedIn : false, scannedOut: same ? !!m.job.scannedOut : false,
+        scannedInBy: same ? (m.job.scannedInBy || "") : "",
         cycleTime: same ? (m.job.cycleTime || "") : "",
         // Set by the CNC setups app; kept here so saving a job does not end its setup.
         stage: same ? (m.job.stage == null ? (m.job.setup ? "setup" : "") : m.job.stage) : "ready",
