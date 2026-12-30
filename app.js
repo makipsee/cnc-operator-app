@@ -405,7 +405,7 @@
         // Set by the CNC setups app; kept here so saving a job does not end its setup.
         stage: same ? (m.job.stage == null ? (m.job.setup ? "setup" : "") : m.job.stage) : "ready",
         approvedAt: same ? (m.job.approvedAt || "") : "", approvedBy: same ? (m.job.approvedBy || "") : "",
-        setup: same ? !!m.job.setup : false, setupAt: same ? (m.job.setupAt || "") : "", setupWasIn: same ? !!m.job.setupWasIn : false,
+        setup: same ? !!m.job.setup : false, setupAt: same ? (m.job.setupAt || "") : "", setupBy: same ? (m.job.setupBy || "") : "", setupWasIn: same ? !!m.job.setupWasIn : false,
         material: $("fMat").value.trim(), heat: $("fHeat").value.trim() };
       if (m.job.material) {
         state.materials = [m.job.material].concat((state.materials || []).filter(function (v) { return v !== m.job.material; })).slice(0, 40);
