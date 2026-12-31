@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   var LS = "cnc-operator-board-v1";
-  var state = { machines: [], mine: null, showAll: false, settings: { employee: "", step: "005", combo: { sep: "enter", wo: true, step: true, emp: true, mach: true } } };
+  var state = { machines: [], mine: null, showAll: false, settings: { employee: "", step: "005", shopCode: "" } };
   var P = window.TravelerParser;
   var SHOP_MACHINES = ["5-14","5-15","5-16","5-17","5-18","5-19","5-20","5-21","5-24","5-25","5-29","5-30",
     "5-31","5-32","5-33","5-34","5-35","5-36","5-37","5-38","5-39","5-40","5-41"];
@@ -23,8 +23,8 @@
       state.showAll = !!s.showAll;
       state.materials = Array.isArray(s.materials) ? s.materials : [];
       state.names = s.names || {};
+      state.crib = s.crib || {};
       state.settings = Object.assign(state.settings, s.settings || {});
-      state.settings.combo = Object.assign({ sep: "enter", wo: true, step: true, emp: true, mach: true }, state.settings.combo || {});
     } catch (e) {}
     state.machines.sort(natural);
   }
@@ -219,6 +219,10 @@
       var names = map[PEOPLE].names || {};
       if (JSON.stringify(names) !== JSON.stringify(state.names || {})) { state.names = names; changed = true; }
     }
+    if (map[Crib.LIST]) {
+      var crib = map[Crib.LIST].logins || {};
+      if (JSON.stringify(crib) !== JSON.stringify(state.crib || {})) { state.crib = crib; changed = true; }
+    }
     state.machines.forEach(function (m) {
       if (!(m.name in map)) return;
       if (JSON.stringify(m.job || null) !== JSON.stringify(map[m.name] || null)) { m.job = map[m.name]; changed = true; }
@@ -240,7 +244,7 @@
     var lab = cur.parentNode;
     if (m.job) lab.parentNode.replaceChild(finishBox(m, "finSheet", "chk finbig"), lab);
     else lab.parentNode.removeChild(lab);
-    if (rebuildBarcodes) rebuildBarcodes();
+    if (rebuildBarcodes && document.activeElement !== $("fShop")) rebuildBarcodes(); // not while the shop code is being typed
   }
   var rebuildBarcodes = null;
 
@@ -414,18 +418,12 @@
     };
     act.appendChild(sv);
     var bcHost = el("div"); bcHost.style.display = "grid"; bcHost.style.gap = "12px";
-    var cLab = el("label", "chk"), cBox = document.createElement("input");
-    cBox.type = "checkbox"; cBox.id = "cCheck"; cBox.checked = !!state.settings.combo.c;
-    cLab.appendChild(cBox); cLab.appendChild(document.createTextNode(" Add C after operation code"));
-    cLab.style.display = "none";
     var mode = null;
-    var modes = { io: "Scan in/out \u00b7 Entrada/Salida", all: "All barcodes" };
+    var modes = { io: "Scan in/out \u00b7 Entrada/Salida", tools: "Pull tools" };
     var bcRow = el("div", "row bcbtns"), bcBtns = {};
     function buildBarcodes() {
-      var s = state.settings, useC = cBox.checked, wo = $("fWo").value;
-      var woNum = wo.trim().replace(/^w/i, "");
+      var wo = $("fWo").value;
       bcHost.textContent = "";
-      cLab.style.display = mode === "all" ? "" : "none";
       Object.keys(bcBtns).forEach(function (k) {
         var on = k === mode || (k === "io" && (mode === "in" || mode === "out"));
         bcBtns[k].className = "btn" + (on ? " primary" : "");
@@ -442,19 +440,10 @@
         else { bcHost.appendChild(makeOut(m, wo)); bcHost.appendChild(scanBox(m, "scannedOut")); }
         return;
       }
-      bcHost.appendChild(makeIn(m, wo, true)); bcHost.appendChild(scanBox(m, "scannedIn"));
-      bcHost.appendChild(makeOut(m, wo, true)); bcHost.appendChild(scanBox(m, "scannedOut"));
-      bcHost.appendChild(makeCombo(m, wo, useC));
-      bcHost.appendChild(makeBc("Work order", woNum ? "W" + woNum : ""));
-      bcHost.appendChild(makeBc("Operation code", s.step));
-      if (useC) bcHost.appendChild(makeBc("C", "C"));
-      bcHost.appendChild(makeBc("Employee number", s.employee));
-      bcHost.appendChild(makeBc("Machine number", m.name));
+      bcHost.appendChild(toolsPanel(m, wo));
     }
-    cBox.onchange = function () {
-      state.settings.combo.c = cBox.checked; save();
-      if (mode) buildBarcodes();
-    };
+    // Keep the open work order barcode in step with the number typed above it.
+    fWo.querySelector("input").addEventListener("input", function () { if (mode === "tools") buildBarcodes(); });
     rebuildBarcodes = function () { if (mode) buildBarcodes(); };
     Object.keys(modes).forEach(function (k) {
       var b = el("button", "btn", modes[k]); b.type = "button"; b.setAttribute("aria-pressed", "false");
@@ -473,7 +462,7 @@
       clr.onclick = function () { m.job = null; save(); pushJob(m); renderAll(); closeLayer(); };
       act.appendChild(clr);
     }
-    [scanRow, thumbHost, bar, msg, fr, act, bcRow, cLab, bcHost, cam, gal].forEach(function (n) { sheet.appendChild(n); });
+    [scanRow, thumbHost, bar, msg, fr, act, bcRow, bcHost, cam, gal].forEach(function (n) { sheet.appendChild(n); });
     if (m.job && m.job.at) {
       var d = new Date(m.job.at);
       sheet.appendChild(el("p", "note", "Started " + d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })));
@@ -539,53 +528,32 @@
         state.mine = Array.isArray(s.mine) ? s.mine : state.mine;
         state.showAll = !!s.showAll;
       state.materials = Array.isArray(s.materials) ? s.materials : [];
-        state.settings = Object.assign({ employee: "", step: "005", combo: { sep: "enter", wo: true, step: true, emp: true, mach: true } }, s.settings || {});
+        state.settings = Object.assign({ employee: "", step: "005", shopCode: "" }, s.settings || {});
         save(); renderAll(); openPicker(false);
       }).catch(function () { rmsg.className = "note err"; rmsg.textContent = "That file is not a backup from this app."; });
     };
     br.appendChild(ex); br.appendChild(im); sheet.appendChild(br); sheet.appendChild(rmsg); sheet.appendChild(fi);
   }
 
-  /* ---------- scan-all barcode ---------- */
-  function comboParts(m, woRaw, useC) {
-    var s = state.settings, c = s.combo, parts = [], missing = [];
-    var woNum = String(woRaw || "").trim().replace(/^w/i, "");
-    function add(on, label, v) { if (!on) return; if (v) parts.push(v); else missing.push(label); }
-    add(c.wo, "work order", woNum ? "W" + woNum : "");
-    add(c.step, "operation code", s.step);
-    if (useC) parts.push("C");
-    add(c.emp, "employee number", s.employee);
-    add(c.mach, "machine number", m.name);
-    return { parts: parts, missing: missing };
-  }
-  function seqCard(label, parts, missing, crlf, caption) {
-    var c = state.settings.combo;
+  /* ---------- scan in / out codes ---------- */
+  function seqCard(label, parts, missing, caption) {
     var d = el("div", "bc"); d.appendChild(el("span", "lbl", label));
-    if (!parts.length || missing.length) {
-      d.appendChild(el("p", "note", missing.length ? "Not ready. Missing: " + missing.join(", ") + "." : "Choose what goes in it on the Barcodes tab."));
+    if (missing.length) {
+      d.appendChild(el("p", "note", "Not ready. Missing: " + missing.join(", ") + "."));
       return d;
     }
-    var sepChar = crlf ? "\r\n" : (c.sep === "tab" ? "\t" : "\r");
-    var value = parts.join(sepChar);
+    var value = parts.join("\r\n");
     var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); d.appendChild(svg);
     try { JsBarcode(svg, value, { format: "CODE128", width: 2, height: 120, displayValue: false, margin: 10, background: "#ffffff", lineColor: "#000000" }); }
     catch (e) { d.removeChild(svg); d.appendChild(el("p", "note", "This combination cannot be made into a barcode.")); return d; }
-    if (caption) d.appendChild(el("span", "cap", caption));
-    else d.appendChild(el("span", "cap", parts.map(function (p) { return p === "" ? "(Enter)" : p; }).join(c.sep === "tab" ? "  \u21E5  " : "  \u21B5  ")));
+    d.appendChild(el("span", "cap", caption));
     d.appendChild(el("span", "tapnote", "Tap to enlarge"));
     d.style.cursor = "pointer";
     d.onclick = function () { enlarge(value); };
     return d;
   }
-  function makeCombo(m, woRaw, useC) {
-    var r = comboParts(m, woRaw, useC);
-    return seqCard("Scan all (one barcode)", r.parts, r.missing);
-  }
   // Scan in / out codes, tested on the shop system with the Eyoyo scanner (Dec 2026).
-  // Every Enter is CR+LF; CR alone was dropped. The system needs a pause before some prompts,
-  // and one barcode cannot hold a pause, so each pause starts a new scan.
-  // Scan in:  1) details, Enter, Y, Enter   2) E, Enter
-  // Scan out: 1) details, Enter             2) Y, Enter   3) E, Enter
+  // Every Enter is CR+LF; CR alone was dropped.
   function jobParts(m, woRaw) {
     var s = state.settings, parts = [], missing = [];
     var woNum = String(woRaw || "").trim().replace(/^w/i, "");
@@ -598,31 +566,21 @@
   var ENT = "  \u21B5  ";
   // Tested on the shop system Dec 16 2026: spaces + Enter give the system the pause it needs,
   // so scan in and scan out each fit in one code. In: 2 spaces before E. Out: 1 space before Y and before E.
-  // withSteps also adds the older step-by-step codes as a backup.
-  function makeIn(m, woRaw, withSteps) {
+  function makeIn(m, woRaw) {
     var j = jobParts(m, woRaw), det = j.parts.join(ENT);
     var frag = document.createDocumentFragment();
-    frag.appendChild(seqCard("Scan IN (one scan)", j.parts.concat(["", "Y", "  ", "E", ""]), j.missing, true,
+    frag.appendChild(seqCard("Scan IN (one scan)", j.parts.concat(["", "Y", "  ", "E", ""]), j.missing,
       det + ENT + "(Enter)" + ENT + "Y" + ENT + "(2 spaces)" + ENT + "E" + ENT));
-    if (withSteps) {
-      frag.appendChild(seqCard("Backup scan IN: 1 of 2, job details then Y", j.parts.concat(["", "Y", ""]), j.missing, true, det + ENT + "(Enter)" + ENT + "Y" + ENT));
-      frag.appendChild(seqCard("Backup scan IN: 2 of 2, E (after it accepts the Y)", ["E", ""], [], true, "E" + ENT));
-    }
     return frag;
   }
-  function makeOut(m, woRaw, withSteps) {
+  function makeOut(m, woRaw) {
     var j = jobParts(m, woRaw);
     // Final count (asked for when the job is ticked Finished) goes right after the machine number.
     if (m.job && m.job.finished && m.job.finalCount) j.parts.push(String(m.job.finalCount));
     var det = j.parts.join(ENT);
     var frag = document.createDocumentFragment();
-    frag.appendChild(seqCard("Scan OUT (one scan)", j.parts.concat(["", " ", "Y", " ", "E", ""]), j.missing, true,
+    frag.appendChild(seqCard("Scan OUT (one scan)", j.parts.concat(["", " ", "Y", " ", "E", ""]), j.missing,
       det + ENT + "(Enter)" + ENT + "(space)" + ENT + "Y" + ENT + "(space)" + ENT + "E" + ENT));
-    if (withSteps) {
-      frag.appendChild(seqCard("Backup scan OUT: 1 of 3, job details", j.parts.concat(["", ""]), j.missing, true, det + ENT + "(Enter)" + ENT));
-      frag.appendChild(seqCard("Backup scan OUT: 2 of 3, Y (after the prompt appears)", ["Y", ""], [], true, "Y" + ENT));
-      frag.appendChild(seqCard("Backup scan OUT: 3 of 3, E (after it accepts the Y)", ["E", ""], [], true, "E" + ENT));
-    }
     return frag;
   }
   function enlarge(value) {
@@ -640,16 +598,52 @@
     document.body.appendChild(box);
   }
 
-  /* ---------- barcodes ---------- */
-  var BC = { format: "CODE128", width: 3, height: 110, fontSize: 26, font: "IBM Plex Mono", margin: 10, background: "#ffffff", lineColor: "#000000" };
-  function makeBc(label, val, hide) {
+  /* ---------- pull tools ---------- */
+  // Tool crib login and password of whoever set up the job, then the work order, as normal barcodes.
+  function makeBar(label, val, hide) {
     var d = el("div", "bc"); d.appendChild(el("span", "lbl", label));
-    if (!val) { d.appendChild(el("p", "note", "Not set yet. Add it on the Barcodes tab.")); return d; }
     var s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); d.appendChild(s);
-    try { JsBarcode(s, val, Object.assign({ displayValue: !hide }, BC)); }
+    try { Barcode128(s, val, Object.assign({}, BC, { displayValue: !hide })); s.setAttribute("role", "img"); s.setAttribute("aria-label", label + " barcode"); }
     catch (e) { d.removeChild(s); d.appendChild(el("p", "note", "This value cannot be made into a barcode.")); }
     return d;
   }
+  function toolsPanel(m, woRaw) {
+    var wrap = el("div", "tools"), login = el("div", "tools");
+    wrap.appendChild(login);
+    var woNum = String(woRaw || "").trim().replace(/^w/i, "");
+    if (woNum) wrap.appendChild(makeBar("Work order", "W" + woNum));
+    else wrap.appendChild(el("p", "note", "Type the work order number to get its barcode."));
+    if (m.job && woNum === String(m.job.wo).trim().replace(/^w/i, "")) showLogin(m, login);
+    else login.appendChild(el("p", "note", "Save the job first to see the setup person's login."));
+    return wrap;
+  }
+  function showLogin(m, host) {
+    host.textContent = "";
+    var hit = /^Emp (.+)$/.exec((m.job && m.job.setupBy) || "");
+    if (!hit) { host.appendChild(el("p", "note", "No setup person is saved for this job, so there is no login to show. It is saved when someone taps Start setup in CNC setups.")); return; }
+    var num = empKey(hit[1]), who = byName(m.job.setupBy), entry = (state.crib || {})[num];
+    host.appendChild(el("p", "toolswho", "Set up by " + who));
+    if (!entry) { host.appendChild(el("p", "note", who + " has not shared a tool crib login yet. They can share it in CNC setups, on the Barcodes tab.")); return; }
+    if (!state.settings.shopCode) { askCode(m, host, ""); return; }
+    var wait = el("p", "note", "Opening the login\u2026"); host.appendChild(wait);
+    Crib.open(state.settings.shopCode, num, entry).then(function (v) {
+      wait.remove();
+      host.appendChild(makeBar("Tool crib login", v.id));
+      host.appendChild(makeBar("Tool crib password", v.pw, true));
+    }, function () { wait.remove(); askCode(m, host, "That shop code does not open this login. Check it and try again."); });
+  }
+  function askCode(m, host, err) {
+    var f = field("Shop code", "fShop", state.settings.shopCode), ok = el("button", "btn primary", "Show login"), row = el("div", "row");
+    var inp = f.querySelector("input"); inp.setAttribute("autocapitalize", "off"); inp.spellcheck = false;
+    ok.type = "button";
+    ok.onclick = function () { state.settings.shopCode = inp.value.trim(); save(); showLogin(m, host); };
+    inp.addEventListener("keydown", function (e) { if (e.key === "Enter") ok.onclick(); });
+    host.appendChild(el("p", "note" + (err ? " err" : ""), err || "Type the shop code once on this phone. Ask whoever does the setups for it."));
+    row.appendChild(f); row.appendChild(ok); host.appendChild(row);
+  }
+
+  /* ---------- barcodes ---------- */
+  var BC = { format: "CODE128", width: 3, height: 110, fontSize: 26, font: "IBM Plex Mono", margin: 10, background: "#ffffff", lineColor: "#000000" };
   function drawBarcode(svgId, val, hide) {
     var s = $(svgId); s.textContent = "";
     if (!val) return;
@@ -657,7 +651,6 @@
   }
   function renderBarcodes() {
     var s = state.settings;
-    syncCombo();
     drawBarcode("bcStep", s.step); drawBarcode("bcEmp", s.employee);
     $("bcMsg").textContent = saveFailed ? "This browser would not save your changes. Turn off private browsing, or install the app to your home screen."
       : (!s.employee && !s.step ? "Type your employee number and operation code below to make your barcodes." : "");
@@ -685,14 +678,6 @@
   $("tabM").onclick = function () { tab("m"); }; $("tabB").onclick = function () { tab("b"); };
   $("editBtn").onclick = function () { openPicker(false); };
   ["inEmp", "inStep"].forEach(function (id) { $(id).oninput = onSettingsInput; });
-  var CB = { cbWo: "wo", cbStep: "step", cbEmp: "emp", cbMach: "mach" };
-  function syncCombo() {
-    var c = state.settings.combo;
-    Object.keys(CB).forEach(function (id) { $(id).checked = !!c[CB[id]]; });
-    $("sepEnter").checked = c.sep !== "tab"; $("sepTab").checked = c.sep === "tab";
-  }
-  Object.keys(CB).forEach(function (id) { $(id).onchange = function () { state.settings.combo[CB[id]] = $(id).checked; save(); }; });
-  $("sepEnter").onchange = $("sepTab").onchange = function () { state.settings.combo.sep = $("sepTab").checked ? "tab" : "enter"; save(); };
 
   load();
   renderAll();
