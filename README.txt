@@ -26,8 +26,7 @@ GOOD TO KNOW
     Every Enter is CR+LF. Keep the scanner's transmission speed on Very Low.
   - Pull tools shows normal (Code 128) barcodes, not QR codes: the tool crib login and password of
     whoever set up the job, then the work order. Setup people share their login in CNC setups,
-    Barcodes tab. It is shared scrambled with the shop code, which each phone types once.
-    The job must be saved on the machine first so it has a work order.
+    Barcodes tab. Shared logins are not locked: anyone who opens the site could read them.
   - Jobs are shared (see SHARED BOARD). Settings and barcode values stay on that phone.
   - Reading is most accurate with the sheet flat, well lit and the header filling the photo.
     Boxes marked CHECK or NOT FOUND need a look before you save.
@@ -45,7 +44,7 @@ SHARED BOARD (new)
   Clear job removes it for everyone.
   The badge at the top says SHARED · LIVE when connected, OFFLINE · WILL SYNC without signal.
   Employee names are shared too (CNC setups, Barcodes tab). Do not put names in these files, the site is public.
-  Settings (employee number, operation code, shop code, which machines you see) stay per phone.
+  Settings (employee number, operation code, which machines you see) stay per phone.
   Jobs are matched by machine name, so keep the names the same in both apps.
 
 UPDATING LATER

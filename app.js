@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   var LS = "cnc-operator-board-v1";
-  var state = { machines: [], mine: null, showAll: false, settings: { employee: "", step: "005", shopCode: "" } };
+  var state = { machines: [], mine: null, showAll: false, settings: { employee: "", step: "005" } };
   var P = window.TravelerParser;
   var SHOP_MACHINES = ["5-14","5-15","5-16","5-17","5-18","5-19","5-20","5-21","5-24","5-25","5-29","5-30",
     "5-31","5-32","5-33","5-34","5-35","5-36","5-37","5-38","5-39","5-40","5-41"];
@@ -98,6 +98,7 @@
   // Jobs store "Emp W116". The name for that number comes from the shared employee list, which is
   // kept in Firebase and never in these files, because this site and its code are public.
   var PEOPLE = "_employees"; // its entry sits next to the machines on the shared board
+  var CRIB = "_crib"; // tool crib logins, also next to the machines. Not locked: anyone who opens the site can read them (Mackenzie's choice)
   function empKey(num) { return String(num || "").trim().toUpperCase(); }
   function byName(by) {
     var hit = /^Emp (.+)$/.exec(by || "");
@@ -219,8 +220,8 @@
       var names = map[PEOPLE].names || {};
       if (JSON.stringify(names) !== JSON.stringify(state.names || {})) { state.names = names; changed = true; }
     }
-    if (map[Crib.LIST]) {
-      var crib = map[Crib.LIST].logins || {};
+    if (map[CRIB]) {
+      var crib = map[CRIB].logins || {};
       if (JSON.stringify(crib) !== JSON.stringify(state.crib || {})) { state.crib = crib; changed = true; }
     }
     state.machines.forEach(function (m) {
@@ -244,7 +245,7 @@
     var lab = cur.parentNode;
     if (m.job) lab.parentNode.replaceChild(finishBox(m, "finSheet", "chk finbig"), lab);
     else lab.parentNode.removeChild(lab);
-    if (rebuildBarcodes && document.activeElement !== $("fShop")) rebuildBarcodes(); // not while the shop code is being typed
+    if (rebuildBarcodes) rebuildBarcodes();
   }
   var rebuildBarcodes = null;
 
@@ -528,7 +529,7 @@
         state.mine = Array.isArray(s.mine) ? s.mine : state.mine;
         state.showAll = !!s.showAll;
       state.materials = Array.isArray(s.materials) ? s.materials : [];
-        state.settings = Object.assign({ employee: "", step: "005", shopCode: "" }, s.settings || {});
+        state.settings = Object.assign({ employee: "", step: "005" }, s.settings || {});
         save(); renderAll(); openPicker(false);
       }).catch(function () { rmsg.className = "note err"; rmsg.textContent = "That file is not a backup from this app."; });
     };
@@ -624,22 +625,8 @@
     var num = empKey(hit[1]), who = byName(m.job.setupBy), entry = (state.crib || {})[num];
     host.appendChild(el("p", "toolswho", "Set up by " + who));
     if (!entry) { host.appendChild(el("p", "note", who + " has not shared a tool crib login yet. They can share it in CNC setups, on the Barcodes tab.")); return; }
-    if (!state.settings.shopCode) { askCode(m, host, ""); return; }
-    var wait = el("p", "note", "Opening the login\u2026"); host.appendChild(wait);
-    Crib.open(state.settings.shopCode, num, entry).then(function (v) {
-      wait.remove();
-      host.appendChild(makeBar("Tool crib login", v.id));
-      host.appendChild(makeBar("Tool crib password", v.pw, true));
-    }, function () { wait.remove(); askCode(m, host, "That shop code does not open this login. Check it and try again."); });
-  }
-  function askCode(m, host, err) {
-    var f = field("Shop code", "fShop", state.settings.shopCode), ok = el("button", "btn primary", "Show login"), row = el("div", "row");
-    var inp = f.querySelector("input"); inp.setAttribute("autocapitalize", "off"); inp.spellcheck = false;
-    ok.type = "button";
-    ok.onclick = function () { state.settings.shopCode = inp.value.trim(); save(); showLogin(m, host); };
-    inp.addEventListener("keydown", function (e) { if (e.key === "Enter") ok.onclick(); });
-    host.appendChild(el("p", "note" + (err ? " err" : ""), err || "Type the shop code once on this phone. Ask whoever does the setups for it."));
-    row.appendChild(f); row.appendChild(ok); host.appendChild(row);
+    host.appendChild(makeBar("Tool crib login", entry.id));
+    host.appendChild(makeBar("Tool crib password", entry.pw, true));
   }
 
   /* ---------- barcodes ---------- */
