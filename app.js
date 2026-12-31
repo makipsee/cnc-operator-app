@@ -601,10 +601,10 @@
 
   /* ---------- pull tools ---------- */
   // Tool crib login and password of whoever set up the job, then the work order, as normal barcodes.
-  function makeBar(label, val, hide) {
+  function makeBar(label, val) {
     var d = el("div", "bc"); d.appendChild(el("span", "lbl", label));
     var s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); d.appendChild(s);
-    try { Barcode128(s, val, Object.assign({}, BC, { displayValue: !hide })); s.setAttribute("role", "img"); s.setAttribute("aria-label", label + " barcode"); }
+    try { Barcode128(s, val, BC); s.setAttribute("role", "img"); s.setAttribute("aria-label", label + " barcode"); }
     catch (e) { d.removeChild(s); d.appendChild(el("p", "note", "This value cannot be made into a barcode.")); }
     return d;
   }
@@ -626,7 +626,7 @@
     host.appendChild(el("p", "toolswho", "Set up by " + who));
     if (!entry) { host.appendChild(el("p", "note", who + " has not shared a tool crib login yet. They can share it in CNC setups, on the Barcodes tab.")); return; }
     host.appendChild(makeBar("Tool crib login", entry.id));
-    host.appendChild(makeBar("Tool crib password", entry.pw, true));
+    host.appendChild(makeBar("Tool crib password", entry.pw));
   }
 
   /* ---------- barcodes ---------- */
